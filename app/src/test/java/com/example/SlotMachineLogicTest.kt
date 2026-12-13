@@ -16,6 +16,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -38,6 +40,17 @@ private class FakeSoundPlayer : SlotAudioPlayer {
     override fun playOutOfCoins() { outOfCoins++ }
     override fun playCoinRefill() { refills++ }
     override fun release() { released = true }
+}
+
+private class ScriptedRandom(private val values: List<Int>) : Random() {
+    private var index = 0
+
+    override fun nextBits(bitCount: Int): Int = 0
+
+    override fun nextInt(until: Int): Int {
+        val next = if (index < values.size) values[index++] else 0
+        return next.coerceIn(0, until - 1)
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -96,6 +109,7 @@ class SlotMachineLogicTest {
 
         assertEquals(1000, vm.uiState.value.balance)
         assertFalse(vm.uiState.value.isMuted)
+        assertNull(vm.uiState.value.winFlashEffect)
 
         vm.toggleMute()
         assertTrue(vm.uiState.value.isMuted)
@@ -121,12 +135,53 @@ class SlotMachineLogicTest {
     }
 
     @Test
-    fun `resetCoins restores 1000 coins and plays refill sound`() {
+    fun `viewModel emits tiered winFlashEffect for jackpot and two-match wins and clears on new spin`() = runTest {
         val sound = FakeSoundPlayer()
-        val vm = SlotMachineViewModel(soundPlayer = sound, random = Random(7))
+        // Spin 1: 3x SEVEN (3,3,3); Spin 2: 2x CHERRY + BELL (0,0,2); Spin 3: no match (0,1,2)
+        // Each spin draws 3 values for finalReels plus 36 values during unlocked reel cycling (7*3 + 5*2 + 5*1)
+        val spinPadding = List(36) { 0 }
+        val scripted = ScriptedRandom(
+            listOf(3, 3, 3) + spinPadding +
+                listOf(0, 0, 2) + spinPadding +
+                listOf(0, 1, 2) + spinPadding
+        )
+        val vm = SlotMachineViewModel(soundPlayer = sound, random = scripted)
+
+        // Spin 1 -> Jackpot
+        vm.spin()
+        advanceUntilIdle()
+        val jackpotFlash = vm.uiState.value.winFlashEffect
+        assertNotNull(jackpotFlash)
+        assertTrue(jackpotFlash!!.isJackpot)
+        assertEquals(1L, jackpotFlash.id)
+
+        // Spin 2 -> Starting spin clears flash, finishing two-match emits non-jackpot flash with incremented id
+        vm.spin()
+        assertNull(vm.uiState.value.winFlashEffect)
+        advanceUntilIdle()
+        val twoMatchFlash = vm.uiState.value.winFlashEffect
+        assertNotNull(twoMatchFlash)
+        assertFalse(twoMatchFlash!!.isJackpot)
+        assertEquals(2L, twoMatchFlash.id)
+
+        // Spin 3 -> No match leaves winFlashEffect null
+        vm.spin()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.winFlashEffect)
+    }
+
+    @Test
+    fun `resetCoins restores 1000 coins clears flash and plays refill sound`() = runTest {
+        val sound = FakeSoundPlayer()
+        val vm = SlotMachineViewModel(soundPlayer = sound, random = ScriptedRandom(listOf(3, 3, 3)))
+
+        vm.spin()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.winFlashEffect)
 
         vm.resetCoins()
         assertEquals(1000, vm.uiState.value.balance)
+        assertNull(vm.uiState.value.winFlashEffect)
         assertEquals(1, sound.refills)
     }
 }

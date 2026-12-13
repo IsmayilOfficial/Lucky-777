@@ -39,6 +39,11 @@ data class SpinEvaluation(
     val message: String,
 )
 
+data class WinFlashEffect(
+    val id: Long,
+    val isJackpot: Boolean,
+)
+
 data class SlotUiState(
     val balance: Int = SlotConstants.STARTING_BALANCE,
     val reels: List<SlotSymbol> = listOf(SlotSymbol.SEVEN, SlotSymbol.CHERRY, SlotSymbol.BELL),
@@ -49,6 +54,7 @@ data class SlotUiState(
     val resultMessage: String = "Tap SPIN to try your luck!",
     val lastPayout: Int = 0,
     val isMuted: Boolean = false,
+    val winFlashEffect: WinFlashEffect? = null,
 ) {
     val canSpin: Boolean
         get() = !isSpinning && balance >= SlotConstants.SPIN_COST

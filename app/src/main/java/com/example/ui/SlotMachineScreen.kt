@@ -29,6 +29,7 @@ import com.example.ui.components.MarqueeHeader
 import com.example.ui.components.PaytableCard
 import com.example.ui.components.ResultBanner
 import com.example.ui.components.SlotCabinet
+import com.example.ui.components.WinFlashOverlay
 import com.example.ui.theme.MidnightVelvet
 import com.example.ui.theme.PlumSpotlight
 import com.example.viewmodel.SlotMachineViewModel
@@ -47,13 +48,13 @@ fun SlotMachineScreen(
                     colors = listOf(PlumSpotlight, MidnightVelvet),
                     radius = 1200f,
                 )
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            ),
         contentAlignment = Alignment.TopCenter,
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             contentAlignment = Alignment.TopCenter,
@@ -135,5 +136,7 @@ fun SlotMachineScreen(
                 }
             }
         }
+
+        WinFlashOverlay(winFlashEffect = uiState.winFlashEffect)
     }
 }

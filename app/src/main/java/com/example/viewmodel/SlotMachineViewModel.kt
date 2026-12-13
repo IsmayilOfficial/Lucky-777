@@ -8,6 +8,7 @@ import com.example.model.SlotConstants
 import com.example.model.SlotSymbol
 import com.example.model.SlotUiState
 import com.example.model.SpinOutcome
+import com.example.model.WinFlashEffect
 import com.example.model.evaluateSpin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,6 +30,7 @@ class SlotMachineViewModel(
     val uiState: StateFlow<SlotUiState> = _uiState.asStateFlow()
 
     private var spinJob: Job? = null
+    private var nextWinFlashId = 0L
 
     fun spin() {
         val current = _uiState.value
@@ -48,6 +50,7 @@ class SlotMachineViewModel(
                 outcome = SpinOutcome.SPINNING,
                 resultMessage = "Reels spinning… good luck!",
                 lastPayout = 0,
+                winFlashEffect = null,
             )
         }
 
@@ -111,6 +114,12 @@ class SlotMachineViewModel(
             evaluation.message
         }
 
+        val flashEffect = when (evaluation.outcome) {
+            SpinOutcome.THREE_MATCH -> WinFlashEffect(id = ++nextWinFlashId, isJackpot = true)
+            SpinOutcome.TWO_MATCH -> WinFlashEffect(id = ++nextWinFlashId, isJackpot = false)
+            else -> null
+        }
+
         _uiState.update {
             it.copy(
                 balance = updatedBalance,
@@ -121,6 +130,7 @@ class SlotMachineViewModel(
                 outcome = finalOutcome,
                 resultMessage = finalMessage,
                 lastPayout = evaluation.payout,
+                winFlashEffect = flashEffect,
             )
         }
 
@@ -140,6 +150,7 @@ class SlotMachineViewModel(
                 outcome = SpinOutcome.IDLE,
                 resultMessage = "Fresh stack! 1,000 coins ready.",
                 lastPayout = 0,
+                winFlashEffect = null,
             )
         }
         soundPlayer.playCoinRefill()
