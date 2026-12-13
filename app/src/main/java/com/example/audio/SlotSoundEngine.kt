@@ -10,18 +10,21 @@ import kotlin.math.sin
 
 interface SlotAudioPlayer {
     var isMuted: Boolean
+    fun playUiTap()
     fun playSpinTick()
     fun playReelStop(reelIndex: Int)
     fun playSmallWin()
     fun playJackpot()
     fun playOutOfCoins()
     fun playCoinRefill()
+    fun playRewardClaimed()
+    fun playAchievementUnlocked()
     fun release()
 }
 
 /**
  * Pure Kotlin PCM sound synthesizer using Android's AudioTrack.
- * Generates crisp retro casino sound effects at runtime without external audio files.
+ * Generates crisp retro Neon Arcade sound effects at runtime without external audio files.
  */
 class SlotSoundEngine : SlotAudioPlayer {
 
@@ -30,8 +33,8 @@ class SlotSoundEngine : SlotAudioPlayer {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val sampleRate = 22050
 
-    // Pre-synthesized PCM clips for low-latency playback
-    private val spinTickClip by lazy { synthesizeTone(frequencyHz = 620.0, durationMs = 26, volume = 0.22f) }
+    private val uiTapClip by lazy { synthesizeTone(frequencyHz = 740.0, durationMs = 20, volume = 0.18f) }
+    private val spinTickClip by lazy { synthesizeTone(frequencyHz = 620.0, durationMs = 24, volume = 0.22f) }
     private val reelStopClips by lazy {
         listOf(
             synthesizeTone(frequencyHz = 330.0, durationMs = 65, volume = 0.32f),
@@ -41,19 +44,19 @@ class SlotSoundEngine : SlotAudioPlayer {
     }
     private val smallWinClip by lazy {
         synthesizeSequence(
-            notes = listOf(523.25 to 90, 659.25 to 90, 783.99 to 170),
+            notes = listOf(523.25 to 85, 659.25 to 85, 783.99 to 165),
             volume = 0.36f,
         )
     }
     private val jackpotClip by lazy {
         synthesizeSequence(
             notes = listOf(
-                523.25 to 80,
-                659.25 to 80,
-                783.99 to 80,
-                1046.50 to 120,
-                783.99 to 80,
-                1046.50 to 240,
+                523.25 to 75,
+                659.25 to 75,
+                783.99 to 75,
+                1046.50 to 115,
+                783.99 to 75,
+                1046.50 to 230,
             ),
             volume = 0.42f,
         )
@@ -70,6 +73,20 @@ class SlotSoundEngine : SlotAudioPlayer {
             volume = 0.34f,
         )
     }
+    private val rewardClaimedClip by lazy {
+        synthesizeSequence(
+            notes = listOf(587.33 to 75, 739.99 to 75, 880.00 to 90, 1174.66 to 180),
+            volume = 0.38f,
+        )
+    }
+    private val achievementClip by lazy {
+        synthesizeSequence(
+            notes = listOf(659.25 to 70, 783.99 to 70, 987.77 to 80, 1318.51 to 190),
+            volume = 0.38f,
+        )
+    }
+
+    override fun playUiTap() = playClip(uiTapClip)
 
     override fun playSpinTick() = playClip(spinTickClip)
 
@@ -85,6 +102,10 @@ class SlotSoundEngine : SlotAudioPlayer {
     override fun playOutOfCoins() = playClip(outOfCoinsClip)
 
     override fun playCoinRefill() = playClip(coinRefillClip)
+
+    override fun playRewardClaimed() = playClip(rewardClaimedClip)
+
+    override fun playAchievementUnlocked() = playClip(achievementClip)
 
     override fun release() {
         executor.shutdownNow()
@@ -133,7 +154,6 @@ class SlotSoundEngine : SlotAudioPlayer {
                 else -> 1.0 - ((progress - 0.08) / 0.92)
             }.coerceIn(0.0, 1.0)
             val angle = 2.0 * PI * frequencyHz * i / sampleRate
-            // Blend fundamental sine with subtle 2nd harmonic for a warm arcade timbre
             val wave = 0.8 * sin(angle) + 0.2 * sin(angle * 2.0)
             out[i] = (wave * envelope * volume * Short.MAX_VALUE).toInt().toShort()
         }

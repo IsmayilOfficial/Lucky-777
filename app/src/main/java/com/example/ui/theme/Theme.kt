@@ -4,28 +4,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
-private val VegasNeonColorScheme = darkColorScheme(
-    primary = RubyNeon,
+private val NeonArcadeColorScheme = darkColorScheme(
+    primary = NeonMagenta,
     onPrimary = IvoryText,
-    primaryContainer = RubyDeep,
+    primaryContainer = NeonMagentaDeep,
     onPrimaryContainer = IvoryText,
     secondary = VegasGold,
-    onSecondary = MidnightVelvet,
+    onSecondary = ArcadeBlack,
     secondaryContainer = ElevatedCharcoal,
     onSecondaryContainer = VegasGoldBright,
-    tertiary = EmeraldWin,
-    onTertiary = MidnightVelvet,
+    tertiary = NeonCyan,
+    onTertiary = ArcadeBlack,
     tertiaryContainer = EmeraldContainer,
     onTertiaryContainer = EmeraldWin,
-    background = MidnightVelvet,
+    background = ArcadeBlack,
     onBackground = IvoryText,
     surface = DeepObsidian,
     onSurface = IvoryText,
     surfaceVariant = ElevatedCharcoal,
     onSurfaceVariant = MutedLavender,
-    outline = SubtleGoldBorder,
+    outline = SubtleCyanBorder,
     error = SoftCoral,
-    onError = MidnightVelvet,
+    onError = ArcadeBlack,
     errorContainer = CoralContainer,
     onErrorContainer = SoftCoral,
 )
@@ -33,7 +33,7 @@ private val VegasNeonColorScheme = darkColorScheme(
 @Composable
 fun LuckySlotsTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = VegasNeonColorScheme,
+        colorScheme = NeonArcadeColorScheme,
         typography = LuckySlotsTypography,
         content = content,
     )

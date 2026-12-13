@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -10,6 +12,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,8 +38,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -59,22 +69,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.AchievementDefinition
 import com.example.model.SlotConstants
 import com.example.model.SlotSymbol
 import com.example.model.SlotUiState
 import com.example.model.SpinOutcome
+import com.example.ui.theme.ArcadeBlack
 import com.example.ui.theme.CoralContainer
 import com.example.ui.theme.DeepObsidian
 import com.example.ui.theme.ElevatedCharcoal
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldWin
 import com.example.ui.theme.IvoryText
-import com.example.ui.theme.MidnightVelvet
 import com.example.ui.theme.MutedLavender
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.NeonMagenta
+import com.example.ui.theme.NeonMagentaDeep
 import com.example.ui.theme.ReelWellDark
-import com.example.ui.theme.RubyDeep
-import com.example.ui.theme.RubyGlow
-import com.example.ui.theme.RubyNeon
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.VegasGold
 import com.example.ui.theme.VegasGoldBright
@@ -83,8 +94,10 @@ import com.example.ui.theme.VegasGoldDeep
 @Composable
 fun MarqueeHeader(
     isMuted: Boolean,
+    hapticsEnabled: Boolean,
     isSpinning: Boolean,
     onToggleMute: () -> Unit,
+    onToggleHaptics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "marquee_bulbs")
@@ -92,7 +105,7 @@ fun MarqueeHeader(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isSpinning) 320 else 900),
+            animation = tween(durationMillis = if (isSpinning) 280 else 850),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "bulb_phase",
@@ -105,24 +118,44 @@ fun MarqueeHeader(
         border = BorderStroke(
             width = 2.dp,
             brush = Brush.horizontalGradient(
-                listOf(VegasGoldDeep, VegasGoldBright, RubyNeon, VegasGoldBright, VegasGoldDeep)
+                listOf(NeonCyan, VegasGoldBright, NeonMagenta, VegasGoldBright, NeonCyan)
             ),
         ),
         shadowElevation = 10.dp,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BulbStrip(phase = bulbPhase, count = 11)
+            BulbStrip(phase = bulbPhase, count = 13)
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Spacer(modifier = Modifier.size(48.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(
+                    onClick = onToggleHaptics,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("haptics_toggle_button"),
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = ElevatedCharcoal,
+                        contentColor = if (hapticsEnabled) NeonCyan else MutedLavender.copy(alpha = 0.5f),
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Vibration,
+                        contentDescription = stringResource(
+                            if (hapticsEnabled) R.string.disable_haptics_cd else R.string.enable_haptics_cd
+                        ),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
                         text = stringResource(R.string.marquee_title),
                         style = MaterialTheme.typography.displaySmall,
@@ -131,9 +164,11 @@ fun MarqueeHeader(
                     Text(
                         text = stringResource(R.string.marquee_subtitle),
                         style = MaterialTheme.typography.labelMedium,
-                        color = RubyGlow,
+                        color = NeonCyan,
+                        textAlign = TextAlign.Center,
                     )
                 }
+
                 IconButton(
                     onClick = onToggleMute,
                     modifier = Modifier
@@ -141,7 +176,7 @@ fun MarqueeHeader(
                         .testTag("mute_toggle_button"),
                     colors = IconButtonDefaults.iconButtonColors(
                         containerColor = ElevatedCharcoal,
-                        contentColor = if (isMuted) MutedLavender else VegasGold,
+                        contentColor = if (isMuted) MutedLavender.copy(alpha = 0.5f) else VegasGold,
                     ),
                 ) {
                     Icon(
@@ -157,7 +192,7 @@ fun MarqueeHeader(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            BulbStrip(phase = 1f - bulbPhase, count = 11)
+            BulbStrip(phase = 1f - bulbPhase, count = 13)
         }
     }
 }
@@ -172,8 +207,9 @@ private fun BulbStrip(phase: Float, count: Int) {
         repeat(count) { index ->
             val lit = if (index % 2 == 0) phase > 0.45f else phase <= 0.55f
             val color = when {
-                lit && index % 3 == 0 -> RubyGlow
-                lit -> VegasGoldBright
+                lit && index % 3 == 0 -> NeonCyan
+                lit && index % 3 == 1 -> VegasGoldBright
+                lit -> NeonMagenta
                 else -> ElevatedCharcoal
             }
             Box(
@@ -201,7 +237,7 @@ fun BalanceHudCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = ElevatedCharcoal,
-        border = BorderStroke(1.5.dp, VegasGold.copy(alpha = 0.55f)),
+        border = BorderStroke(1.5.dp, VegasGold.copy(alpha = 0.6f)),
     ) {
         Row(
             modifier = Modifier
@@ -223,7 +259,7 @@ fun BalanceHudCard(
                     Icon(
                         imageVector = Icons.Filled.MonetizationOn,
                         contentDescription = null,
-                        tint = MidnightVelvet,
+                        tint = ArcadeBlack,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -232,7 +268,7 @@ fun BalanceHudCard(
                     Text(
                         text = stringResource(R.string.balance_label),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MutedLavender,
+                        color = NeonCyan,
                     )
                     Text(
                         text = "$animatedBalance ${stringResource(R.string.coins_unit)}",
@@ -247,8 +283,8 @@ fun BalanceHudCard(
 
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = RubyDeep.copy(alpha = 0.7f),
-                border = BorderStroke(1.dp, RubyGlow.copy(alpha = 0.7f)),
+                color = NeonMagentaDeep.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
             ) {
                 Text(
                     text = stringResource(R.string.spin_cost_badge),
@@ -273,8 +309,8 @@ fun SlotCabinet(
         targetValue = when (outcome) {
             SpinOutcome.THREE_MATCH -> EmeraldWin
             SpinOutcome.TWO_MATCH -> VegasGoldBright
-            SpinOutcome.SPINNING -> RubyGlow
-            else -> VegasGold
+            SpinOutcome.SPINNING -> NeonCyan
+            else -> NeonMagenta
         },
         animationSpec = tween(250),
         label = "cabinet_border",
@@ -286,18 +322,35 @@ fun SlotCabinet(
             .clip(RoundedCornerShape(24.dp))
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF28173D), DeepObsidian, Color(0xFF1A0D29))
+                    listOf(Color(0xFF1F103E), DeepObsidian, Color(0xFF120726))
                 )
             )
             .border(
-                width = 3.dp,
+                width = 2.5.dp,
                 brush = Brush.linearGradient(
-                    listOf(VegasGoldDeep, cabinetBorderColor, VegasGoldDeep)
+                    listOf(NeonCyan, cabinetBorderColor, VegasGoldBright)
                 ),
                 shape = RoundedCornerShape(24.dp),
             )
             .padding(14.dp),
     ) {
+        // Subtle horizontal laser payline behind the three reel wells
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            cabinetBorderColor.copy(alpha = 0.65f),
+                            Color.Transparent,
+                        )
+                    )
+                ),
+        )
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -327,9 +380,9 @@ private fun ReelSlotWindow(
 ) {
     val scale by animateFloatAsState(
         targetValue = when {
-            isWinning -> 1.07f
+            isWinning -> 1.09f
             isLocked -> 1f
-            else -> 0.94f
+            else -> 0.93f
         },
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -341,8 +394,8 @@ private fun ReelSlotWindow(
     val borderColor by animateColorAsState(
         targetValue = when {
             isWinning -> EmeraldWin
-            !isLocked -> RubyGlow.copy(alpha = 0.7f)
-            else -> VegasGold.copy(alpha = 0.4f)
+            !isLocked -> NeonCyan
+            else -> VegasGold.copy(alpha = 0.45f)
         },
         animationSpec = tween(200),
         label = "reel_border",
@@ -354,11 +407,11 @@ private fun ReelSlotWindow(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xFF06030C),
+                        ArcadeBlack,
                         ReelWellDark,
-                        Color(0xFF1B132B),
+                        Color(0xFF1B1035),
                         ReelWellDark,
-                        Color(0xFF06030C),
+                        ArcadeBlack,
                     )
                 )
             )
@@ -374,13 +427,28 @@ private fun ReelSlotWindow(
         Box(
             modifier = Modifier
                 .scale(scale)
-                .size(64.dp),
+                .size(66.dp)
+                .clip(RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            SlotSymbolArtwork(
-                symbol = symbol,
-                iconSize = 60.dp,
-            )
+            AnimatedContent(
+                targetState = symbol,
+                transitionSpec = {
+                    val duration = if (isLocked) 140 else 55
+                    (slideInVertically(animationSpec = tween(duration)) { height -> -height } +
+                        fadeIn(animationSpec = tween(duration)))
+                        .togetherWith(
+                            slideOutVertically(animationSpec = tween(duration)) { height -> height } +
+                                fadeOut(animationSpec = tween(duration))
+                        )
+                },
+                label = "reel_symbol_roll",
+            ) { animatedSymbol ->
+                SlotSymbolArtwork(
+                    symbol = animatedSymbol,
+                    iconSize = 62.dp,
+                )
+            }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -400,9 +468,9 @@ fun ResultBanner(
 ) {
     val (bgColor, borderColor, textColor) = when (outcome) {
         SpinOutcome.THREE_MATCH -> Triple(EmeraldContainer, EmeraldWin, EmeraldWin)
-        SpinOutcome.TWO_MATCH -> Triple(EmeraldContainer.copy(alpha = 0.75f), VegasGoldBright, VegasGoldBright)
+        SpinOutcome.TWO_MATCH -> Triple(EmeraldContainer.copy(alpha = 0.78f), VegasGoldBright, VegasGoldBright)
         SpinOutcome.OUT_OF_COINS -> Triple(CoralContainer, SoftCoral, SoftCoral)
-        SpinOutcome.SPINNING -> Triple(ElevatedCharcoal, RubyGlow.copy(alpha = 0.6f), IvoryText)
+        SpinOutcome.SPINNING -> Triple(ElevatedCharcoal, NeonCyan.copy(alpha = 0.75f), IvoryText)
         else -> Triple(ElevatedCharcoal, VegasGold.copy(alpha = 0.35f), IvoryText)
     }
 
@@ -447,7 +515,7 @@ fun ActionControls(
             shape = RoundedCornerShape(18.dp),
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = RubyNeon,
+                containerColor = NeonMagenta,
                 contentColor = IvoryText,
                 disabledContainerColor = ElevatedCharcoal,
                 disabledContentColor = MutedLavender.copy(alpha = 0.6f),
@@ -489,7 +557,7 @@ fun ActionControls(
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = VegasGold,
-                    contentColor = MidnightVelvet,
+                    contentColor = ArcadeBlack,
                 ),
             ) {
                 Icon(
@@ -517,7 +585,7 @@ fun PaytableCard(
             .testTag("paytable_card"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = DeepObsidian),
-        border = BorderStroke(1.5.dp, VegasGold.copy(alpha = 0.45f)),
+        border = BorderStroke(1.5.dp, NeonCyan.copy(alpha = 0.45f)),
     ) {
         Column(
             modifier = Modifier
@@ -546,7 +614,7 @@ fun PaytableCard(
                 }
             }
 
-            HorizontalDivider(color = VegasGold.copy(alpha = 0.22f))
+            HorizontalDivider(color = NeonCyan.copy(alpha = 0.22f))
 
             PaytableRow(
                 label = stringResource(R.string.paytable_three_match),
@@ -562,6 +630,12 @@ fun PaytableCard(
                 label = stringResource(R.string.paytable_spin_cost),
                 value = stringResource(R.string.paytable_spin_cost_value),
                 valueColor = SoftCoral,
+            )
+
+            Text(
+                text = stringResource(R.string.entertainment_disclaimer),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MutedLavender,
             )
         }
     }
@@ -588,5 +662,75 @@ private fun PaytableRow(
             style = MaterialTheme.typography.labelLarge,
             color = valueColor,
         )
+    }
+}
+
+@Composable
+fun AchievementUnlockedBanner(
+    achievement: AchievementDefinition?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = achievement != null,
+        enter = slideInVertically { -it } + fadeIn(),
+        exit = slideOutVertically { -it } + fadeOut(),
+        modifier = modifier,
+    ) {
+        if (achievement != null) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("achievement_unlocked_banner"),
+                shape = RoundedCornerShape(16.dp),
+                color = EmeraldContainer,
+                border = BorderStroke(1.5.dp, VegasGoldBright),
+                shadowElevation = 12.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.EmojiEvents,
+                            contentDescription = null,
+                            tint = VegasGoldBright,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "ACHIEVEMENT UNLOCKED • +${achievement.bonusTokens} TOKENS",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmeraldWin,
+                            )
+                            Text(
+                                text = achievement.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = IvoryText,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Dismiss achievement notification",
+                            tint = MutedLavender,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

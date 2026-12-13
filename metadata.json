@@ -1,6 +1,6 @@
 {
-  "name": "Lucky 777 Slots",
-  "description": "A Classic Vegas neon 3-reel slot machine game with synthesized arcade sound effects, animated reels, and a visible paytable.",
+  "name": "Lucky 777 Arcade",
+  "description": "Neon Arcade 3-reel token game with glowing gold 777 symbols, smooth reel animations, sound effects, haptics, daily rewards, achievements, and player stats (no real-money betting).",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
