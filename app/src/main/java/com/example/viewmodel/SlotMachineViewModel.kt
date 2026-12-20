@@ -6,6 +6,7 @@ import com.example.audio.SlotAudioPlayer
 import com.example.audio.SlotHapticPlayer
 import com.example.data.PlayerProfileDataSource
 import com.example.model.AchievementDefinition
+import com.example.model.ArcadeAvatar
 import com.example.model.ArcadeTab
 import com.example.model.PlayerProfile
 import com.example.model.SlotConstants
@@ -86,11 +87,22 @@ class SlotMachineViewModel(
         }
     }
 
+    fun selectBet(betAmount: Int) {
+        val current = _uiState.value
+        if (current.isSpinning || betAmount !in SlotConstants.BET_OPTIONS || current.selectedBet == betAmount) {
+            return
+        }
+        soundPlayer.playUiTap()
+        hapticPlayer.playTap()
+        _uiState.update { it.copy(selectedBet = betAmount) }
+    }
+
     fun spin() {
         val current = _uiState.value
         if (!current.canSpin) return
 
-        val balanceAfterBet = current.balance - SlotConstants.SPIN_COST
+        val betAmount = current.selectedBet
+        val balanceAfterBet = current.balance - betAmount
         val finalReels = List(SlotConstants.REEL_COUNT) {
             SlotSymbol.entries[random.nextInt(SlotSymbol.entries.size)]
         }
@@ -103,7 +115,7 @@ class SlotMachineViewModel(
                 winningIndices = emptySet(),
                 isSpinning = true,
                 outcome = SpinOutcome.SPINNING,
-                resultMessage = "Reels spinning… good luck!",
+                resultMessage = "Spinning for ${betAmount * SlotConstants.threeMatchMultiplier(SlotSymbol.SEVEN)} max tokens…",
                 lastPayout = 0,
                 winFlashEffect = null,
                 profileError = null,
@@ -161,13 +173,17 @@ class SlotMachineViewModel(
                 }
             }
 
-            finishSpin(finalReels, balanceAfterBet)
+            finishSpin(finalReels, balanceAfterBet, betAmount)
         }
     }
 
-    private suspend fun finishSpin(finalReels: List<SlotSymbol>, balanceAfterBet: Int) {
-        val evaluation = evaluateSpin(finalReels)
-        val isTripleSeven = finalReels.all { it == SlotSymbol.SEVEN }
+    private suspend fun finishSpin(
+        finalReels: List<SlotSymbol>,
+        balanceAfterBet: Int,
+        betAmount: Int,
+    ) {
+        val evaluation = evaluateSpin(finalReels, betAmount)
+        val isTripleSeven = evaluation.isTripleSeven
         val baseUpdatedBalance = balanceAfterBet + evaluation.payout
 
         val prevProfile = _uiState.value.profile
@@ -204,7 +220,7 @@ class SlotMachineViewModel(
             unlockedAchievements = updatedAchievementIds,
         )
 
-        val outOfTokens = finalBalance < SlotConstants.SPIN_COST
+        val outOfTokens = finalBalance < SlotConstants.MIN_BET
         val finalOutcome = if (outOfTokens && evaluation.payout == 0) {
             SpinOutcome.OUT_OF_COINS
         } else {
@@ -217,9 +233,27 @@ class SlotMachineViewModel(
             evaluation.message
         }
 
+        val adjustedBet = if (finalBalance in SlotConstants.MIN_BET until betAmount) {
+            SlotConstants.BET_OPTIONS.lastOrNull { it <= finalBalance } ?: SlotConstants.DEFAULT_BET
+        } else {
+            betAmount
+        }
+
         val flashEffect = when (evaluation.outcome) {
-            SpinOutcome.THREE_MATCH -> WinFlashEffect(id = ++nextWinFlashId, isJackpot = true)
-            SpinOutcome.TWO_MATCH -> WinFlashEffect(id = ++nextWinFlashId, isJackpot = false)
+            SpinOutcome.THREE_MATCH -> WinFlashEffect(
+                id = ++nextWinFlashId,
+                payout = evaluation.payout,
+                isJackpot = true,
+                isTripleSeven = isTripleSeven,
+                headline = if (isTripleSeven) "MEGA 777!" else "JACKPOT!",
+            )
+            SpinOutcome.TWO_MATCH -> WinFlashEffect(
+                id = ++nextWinFlashId,
+                payout = evaluation.payout,
+                isJackpot = false,
+                isTripleSeven = false,
+                headline = "NICE WIN!",
+            )
             else -> null
         }
 
@@ -227,6 +261,7 @@ class SlotMachineViewModel(
             it.copy(
                 profile = finalProfile,
                 balance = finalBalance,
+                selectedBet = adjustedBet,
                 reels = finalReels,
                 lockedReels = listOf(true, true, true),
                 winningIndices = evaluation.winningIndices,
@@ -348,6 +383,28 @@ class SlotMachineViewModel(
 
         viewModelScope.launch {
             repository.refillTokens(tokens = SlotConstants.STARTING_BALANCE)
+        }
+    }
+
+    fun updateProfileIdentity(displayName: String, avatar: ArcadeAvatar) {
+        val cleanName = displayName.trim().ifBlank { "Neon Player" }.take(24)
+        soundPlayer.playUiTap()
+        hapticPlayer.playTap()
+
+        _uiState.update {
+            it.copy(
+                profile = it.profile.copy(
+                    displayName = cleanName,
+                    avatarId = avatar.name,
+                )
+            )
+        }
+
+        viewModelScope.launch {
+            repository.updateProfileIdentity(
+                displayName = cleanName,
+                avatarId = avatar.name,
+            )
         }
     }
 

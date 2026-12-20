@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import com.example.model.ArcadeAvatar
 import com.example.model.PlayerProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -31,6 +32,11 @@ interface PlayerProfileDataSource {
     suspend fun updatePreferences(
         soundEnabled: Boolean,
         hapticsEnabled: Boolean,
+    )
+
+    suspend fun updateProfileIdentity(
+        displayName: String,
+        avatarId: String,
     )
 }
 
@@ -107,6 +113,21 @@ class LocalPlayerProfileRepository(
             current.copy(
                 soundEnabled = soundEnabled,
                 hapticsEnabled = hapticsEnabled,
+            )
+        )
+    }
+
+    override suspend fun updateProfileIdentity(
+        displayName: String,
+        avatarId: String,
+    ) {
+        val current = dao.getProfileOnce() ?: PlayerProfileEntity()
+        val sanitizedName = displayName.trim().ifBlank { "Neon Player" }.take(24)
+        val sanitizedAvatar = ArcadeAvatar.fromId(avatarId).name
+        dao.upsertProfile(
+            current.copy(
+                displayName = sanitizedName,
+                avatarId = sanitizedAvatar,
             )
         )
     }

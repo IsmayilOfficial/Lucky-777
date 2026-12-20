@@ -206,7 +206,10 @@ fun SlotMachineScreen() {
                                         onToggleMute = viewModel::toggleMute,
                                         onToggleHaptics = viewModel::toggleHaptics,
                                     )
-                                    BalanceHudCard(balance = uiState.balance)
+                                    BalanceHudCard(
+                                        balance = uiState.balance,
+                                        selectedBet = uiState.selectedBet,
+                                    )
                                     HomeDashboardContent(
                                         uiState = uiState,
                                         onPlayClick = { viewModel.selectTab(ArcadeTab.PLAY) },
@@ -222,6 +225,7 @@ fun SlotMachineScreen() {
                                         isWideScreen = isWideScreen,
                                         onToggleMute = viewModel::toggleMute,
                                         onToggleHaptics = viewModel::toggleHaptics,
+                                        onSelectBet = viewModel::selectBet,
                                         onSpinClick = viewModel::spin,
                                         onResetCoinsClick = viewModel::resetCoins,
                                     )
@@ -235,7 +239,10 @@ fun SlotMachineScreen() {
                                         onToggleMute = viewModel::toggleMute,
                                         onToggleHaptics = viewModel::toggleHaptics,
                                     )
-                                    BalanceHudCard(balance = uiState.balance)
+                                    BalanceHudCard(
+                                        balance = uiState.balance,
+                                        selectedBet = uiState.selectedBet,
+                                    )
                                     RewardsContent(
                                         uiState = uiState,
                                         onClaimDailyClick = viewModel::claimDailyReward,
@@ -250,7 +257,10 @@ fun SlotMachineScreen() {
                                         onToggleMute = viewModel::toggleMute,
                                         onToggleHaptics = viewModel::toggleHaptics,
                                     )
-                                    StatsContent(uiState = uiState)
+                                    StatsContent(
+                                        uiState = uiState,
+                                        onUpdateProfile = viewModel::updateProfileIdentity,
+                                    )
                                 }
                             }
                         }
@@ -279,6 +289,7 @@ private fun PlayCabinetSection(
     isWideScreen: Boolean,
     onToggleMute: () -> Unit,
     onToggleHaptics: () -> Unit,
+    onSelectBet: (Int) -> Unit,
     onSpinClick: () -> Unit,
     onResetCoinsClick: () -> Unit,
 ) {
@@ -315,13 +326,17 @@ private fun PlayCabinetSection(
                 modifier = Modifier.weight(0.85f),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                BalanceHudCard(balance = uiState.balance)
+                BalanceHudCard(
+                    balance = uiState.balance,
+                    selectedBet = uiState.selectedBet,
+                )
                 ActionControls(
                     uiState = uiState,
+                    onSelectBet = onSelectBet,
                     onSpinClick = onSpinClick,
                     onResetCoinsClick = onResetCoinsClick,
                 )
-                PaytableCard()
+                PaytableCard(selectedBet = uiState.selectedBet)
             }
         }
     } else {
@@ -337,7 +352,10 @@ private fun PlayCabinetSection(
                 onToggleMute = onToggleMute,
                 onToggleHaptics = onToggleHaptics,
             )
-            BalanceHudCard(balance = uiState.balance)
+            BalanceHudCard(
+                balance = uiState.balance,
+                selectedBet = uiState.selectedBet,
+            )
             SlotCabinet(
                 reels = uiState.reels,
                 lockedReels = uiState.lockedReels,
@@ -350,10 +368,11 @@ private fun PlayCabinetSection(
             )
             ActionControls(
                 uiState = uiState,
+                onSelectBet = onSelectBet,
                 onSpinClick = onSpinClick,
                 onResetCoinsClick = onResetCoinsClick,
             )
-            PaytableCard()
+            PaytableCard(selectedBet = uiState.selectedBet)
         }
     }
 }

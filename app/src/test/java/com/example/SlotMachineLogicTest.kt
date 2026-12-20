@@ -3,9 +3,9 @@ package com.example
 import com.example.audio.SlotAudioPlayer
 import com.example.audio.SlotHapticPlayer
 import com.example.data.PlayerProfileDataSource
+import com.example.model.ArcadeAvatar
 import com.example.model.ArcadeTab
 import com.example.model.PlayerProfile
-import com.example.model.SlotConstants
 import com.example.model.SlotSymbol
 import com.example.model.SpinOutcome
 import com.example.model.currentUtcDateString
@@ -83,6 +83,7 @@ private class FakeProfileRepository(
     var dailyClaims = 0
     var refills = 0
     var prefUpdates = 0
+    var profileUpdates = 0
 
     override fun observeProfile(): Flow<PlayerProfile?> = profileFlow
 
@@ -145,6 +146,17 @@ private class FakeProfileRepository(
             hapticsEnabled = hapticsEnabled,
         )
     }
+
+    override suspend fun updateProfileIdentity(
+        displayName: String,
+        avatarId: String,
+    ) {
+        profileUpdates++
+        profileFlow.value = profileFlow.value?.copy(
+            displayName = displayName,
+            avatarId = avatarId,
+        )
+    }
 }
 
 private class ScriptedRandom(private val values: List<Int>) : Random() {
@@ -188,29 +200,42 @@ class SlotMachineLogicTest {
     )
 
     @Test
-    fun `evaluateSpin awards 100 tokens on three matching symbols`() {
-        val result = evaluateSpin(listOf(SlotSymbol.SEVEN, SlotSymbol.SEVEN, SlotSymbol.SEVEN))
-        assertEquals(SpinOutcome.THREE_MATCH, result.outcome)
-        assertEquals(SlotConstants.THREE_MATCH_PAYOUT, result.payout)
-        assertEquals(setOf(0, 1, 2), result.winningIndices)
+    fun `evaluateSpin applies tiered symbol multipliers scaled by bet amount`() {
+        val sevenJackpot = evaluateSpin(listOf(SlotSymbol.SEVEN, SlotSymbol.SEVEN, SlotSymbol.SEVEN), betAmount = 10)
+        assertEquals(SpinOutcome.THREE_MATCH, sevenJackpot.outcome)
+        assertEquals(500, sevenJackpot.payout)
+        assertTrue(sevenJackpot.isTripleSeven)
+        assertEquals(setOf(0, 1, 2), sevenJackpot.winningIndices)
+
+        val bellJackpot = evaluateSpin(listOf(SlotSymbol.BELL, SlotSymbol.BELL, SlotSymbol.BELL), betAmount = 25)
+        assertEquals(SpinOutcome.THREE_MATCH, bellJackpot.outcome)
+        assertEquals(375, bellJackpot.payout)
+        assertFalse(bellJackpot.isTripleSeven)
+
+        val lemonJackpot = evaluateSpin(listOf(SlotSymbol.LEMON, SlotSymbol.LEMON, SlotSymbol.LEMON), betAmount = 10)
+        assertEquals(120, lemonJackpot.payout)
+
+        val cherryJackpot = evaluateSpin(listOf(SlotSymbol.CHERRY, SlotSymbol.CHERRY, SlotSymbol.CHERRY), betAmount = 50)
+        assertEquals(500, cherryJackpot.payout)
     }
 
     @Test
-    fun `evaluateSpin awards 20 tokens on two matching symbols`() {
-        val pair01 = evaluateSpin(listOf(SlotSymbol.CHERRY, SlotSymbol.CHERRY, SlotSymbol.BELL))
+    fun `evaluateSpin awards 4x on two Gold 777s and 2x on other pairs`() {
+        val sevenPair = evaluateSpin(listOf(SlotSymbol.SEVEN, SlotSymbol.CHERRY, SlotSymbol.SEVEN), betAmount = 25)
+        assertEquals(SpinOutcome.TWO_MATCH, sevenPair.outcome)
+        assertEquals(100, sevenPair.payout)
+        assertFalse(sevenPair.isTripleSeven)
+        assertEquals(setOf(0, 2), sevenPair.winningIndices)
+
+        val pair01 = evaluateSpin(listOf(SlotSymbol.CHERRY, SlotSymbol.CHERRY, SlotSymbol.BELL), betAmount = 10)
         assertEquals(SpinOutcome.TWO_MATCH, pair01.outcome)
         assertEquals(20, pair01.payout)
         assertEquals(setOf(0, 1), pair01.winningIndices)
 
-        val pair12 = evaluateSpin(listOf(SlotSymbol.LEMON, SlotSymbol.BELL, SlotSymbol.BELL))
+        val pair12 = evaluateSpin(listOf(SlotSymbol.LEMON, SlotSymbol.BELL, SlotSymbol.BELL), betAmount = 10)
         assertEquals(SpinOutcome.TWO_MATCH, pair12.outcome)
         assertEquals(20, pair12.payout)
         assertEquals(setOf(1, 2), pair12.winningIndices)
-
-        val pair02 = evaluateSpin(listOf(SlotSymbol.LEMON, SlotSymbol.CHERRY, SlotSymbol.LEMON))
-        assertEquals(SpinOutcome.TWO_MATCH, pair02.outcome)
-        assertEquals(20, pair02.payout)
-        assertEquals(setOf(0, 2), pair02.winningIndices)
     }
 
     @Test
@@ -218,6 +243,7 @@ class SlotMachineLogicTest {
         val result = evaluateSpin(listOf(SlotSymbol.CHERRY, SlotSymbol.LEMON, SlotSymbol.BELL))
         assertEquals(SpinOutcome.NO_MATCH, result.outcome)
         assertEquals(0, result.payout)
+        assertFalse(result.isTripleSeven)
         assertTrue(result.winningIndices.isEmpty())
     }
 
@@ -231,6 +257,7 @@ class SlotMachineLogicTest {
 
         assertEquals(ArcadeTab.HOME, vm.uiState.value.selectedTab)
         assertEquals(1000, vm.uiState.value.balance)
+        assertEquals(10, vm.uiState.value.selectedBet)
         assertFalse(vm.uiState.value.isMuted)
         assertTrue(vm.uiState.value.hapticsEnabled)
 
@@ -252,9 +279,9 @@ class SlotMachineLogicTest {
         val sound = FakeSoundPlayer()
         val haptics = FakeHapticPlayer()
         val spinPadding = List(36) { 0 }
-        // Spin 1: Triple 777 (3,3,3) -> +100 payout + first_spin(+50) + first_jackpot(+150) + triple_seven(+300) = +600
-        // Spin 2: Double Cherry (0,0,2) -> +20 payout + first_two_match(+75)
-        // Spin 3: No match (0,1,2) -> 0 payout
+        // Spin 1 (10 bet): Triple 777 (3,3,3) -> 990 + 500 + first_spin(50) + first_jackpot(150) + triple_seven(300) = 1990
+        // Spin 2 (10 bet): Double Cherry (0,0,2) -> 1980 + 20 (= 2000 provisional) + first_two_match(75) + tokens_2000(200) = 2275
+        // Spin 3 (10 bet): No match (0,1,2) -> 0 payout
         val scripted = ScriptedRandom(
             listOf(3, 3, 3) + spinPadding +
                 listOf(0, 0, 2) + spinPadding +
@@ -271,13 +298,17 @@ class SlotMachineLogicTest {
 
         val afterSpin1 = vm.uiState.value
         assertFalse(afterSpin1.isSpinning)
-        assertEquals(1590, afterSpin1.balance) // 990 + 100 + 50 + 150 + 300
+        assertEquals(1990, afterSpin1.balance)
         assertEquals(1, afterSpin1.profile.totalSpins)
         assertEquals(1, afterSpin1.profile.jackpotsHit)
         assertEquals(1, afterSpin1.profile.tripleSevensHit)
+        assertEquals(500, afterSpin1.profile.biggestWin)
         assertTrue("triple_seven" in afterSpin1.profile.unlockedAchievements)
-        assertNotNull(afterSpin1.winFlashEffect)
-        assertTrue(afterSpin1.winFlashEffect!!.isJackpot)
+        val flash1 = afterSpin1.winFlashEffect
+        assertNotNull(flash1)
+        assertTrue(flash1!!.isJackpot)
+        assertTrue(flash1.isTripleSeven)
+        assertEquals(500, flash1.payout)
         assertEquals(1, sound.jackpots)
         assertEquals(1, haptics.jackpots)
 
@@ -286,9 +317,12 @@ class SlotMachineLogicTest {
         assertNull(vm.uiState.value.winFlashEffect)
         advanceUntilIdle()
         val afterSpin2 = vm.uiState.value
-        assertEquals(1675, afterSpin2.balance) // 1580 + 20 + 75
-        assertNotNull(afterSpin2.winFlashEffect)
-        assertFalse(afterSpin2.winFlashEffect!!.isJackpot)
+        assertEquals(2275, afterSpin2.balance)
+        val flash2 = afterSpin2.winFlashEffect
+        assertNotNull(flash2)
+        assertFalse(flash2!!.isJackpot)
+        assertFalse(flash2.isTripleSeven)
+        assertEquals(20, flash2.payout)
         assertEquals(1, sound.smallWins)
         assertEquals(1, haptics.smallWins)
 
@@ -297,6 +331,60 @@ class SlotMachineLogicTest {
         advanceUntilIdle()
         assertNull(vm.uiState.value.winFlashEffect)
         assertEquals(3, repo.spinWrites)
+    }
+
+    @Test
+    fun `selectBet scales payouts and auto-steps down when remaining balance falls below stake`() = runTest {
+        val repo = FakeProfileRepository(
+            PlayerProfile(
+                displayName = "High Roller",
+                tokens = 60,
+                totalSpins = 1,
+                unlockedAchievements = listOf("first_spin"),
+            )
+        )
+        val sound = FakeSoundPlayer()
+        val haptics = FakeHapticPlayer()
+        val spinPadding = List(36) { 0 }
+        // Spin on 50 bet with no match (0,1,2) -> remaining balance = 10 -> selectedBet auto-steps to 10
+        val scripted = ScriptedRandom(listOf(0, 1, 2) + spinPadding)
+        val vm = createViewModel(repo, sound, haptics, scripted)
+        advanceUntilIdle()
+
+        vm.selectBet(50)
+        assertEquals(50, vm.uiState.value.selectedBet)
+        assertTrue(vm.uiState.value.canSpin)
+
+        vm.spin()
+        assertEquals(10, vm.uiState.value.balance)
+        advanceUntilIdle()
+
+        assertEquals(10, vm.uiState.value.balance)
+        assertEquals(10, vm.uiState.value.selectedBet)
+        assertTrue(vm.uiState.value.canSpin)
+    }
+
+    @Test
+    fun `updateProfileIdentity trims nickname and saves chosen ArcadeAvatar`() = runTest {
+        val repo = FakeProfileRepository()
+        val sound = FakeSoundPlayer()
+        val haptics = FakeHapticPlayer()
+        val vm = createViewModel(repo, sound, haptics)
+        advanceUntilIdle()
+
+        vm.updateProfileIdentity("  Cyber Ace  ", ArcadeAvatar.DIAMOND)
+        advanceUntilIdle()
+
+        assertEquals("Cyber Ace", vm.uiState.value.profile.displayName)
+        assertEquals(ArcadeAvatar.DIAMOND, vm.uiState.value.profile.avatar)
+        assertEquals(1, repo.profileUpdates)
+
+        // Blank nickname falls back safely to default name
+        vm.updateProfileIdentity("   ", ArcadeAvatar.CROWN)
+        advanceUntilIdle()
+        assertEquals("Neon Player", vm.uiState.value.profile.displayName)
+        assertEquals(ArcadeAvatar.CROWN, vm.uiState.value.profile.avatar)
+        assertEquals(2, repo.profileUpdates)
     }
 
     @Test

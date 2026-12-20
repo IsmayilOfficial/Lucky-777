@@ -1,10 +1,19 @@
 package com.example.model
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Stars
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.theme.EmeraldWin
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonMagenta
 import com.example.ui.theme.VegasGold
+import com.example.ui.theme.VegasGoldBright
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -12,11 +21,23 @@ import java.util.TimeZone
 
 object SlotConstants {
     const val STARTING_BALANCE = 1000
-    const val SPIN_COST = 10
-    const val THREE_MATCH_PAYOUT = 100
-    const val TWO_MATCH_PAYOUT = 20
+    val BET_OPTIONS = listOf(10, 25, 50)
+    const val DEFAULT_BET = 10
+    val MIN_BET: Int get() = BET_OPTIONS.first()
     const val REEL_COUNT = 3
     val DAILY_REWARD_AMOUNTS = listOf(150, 200, 250, 300, 400, 500, 1000)
+
+    fun threeMatchMultiplier(symbol: SlotSymbol): Int = when (symbol) {
+        SlotSymbol.SEVEN -> 50
+        SlotSymbol.BELL -> 15
+        SlotSymbol.LEMON -> 12
+        SlotSymbol.CHERRY -> 10
+    }
+
+    fun twoMatchMultiplier(symbol: SlotSymbol): Int = when (symbol) {
+        SlotSymbol.SEVEN -> 4
+        else -> 2
+    }
 }
 
 enum class ArcadeTab(val label: String) {
@@ -24,6 +45,24 @@ enum class ArcadeTab(val label: String) {
     PLAY("Play"),
     REWARDS("Rewards"),
     STATS("Stats"),
+}
+
+enum class ArcadeAvatar(
+    val label: String,
+    val icon: ImageVector,
+    val accentColor: Color,
+) {
+    SEVEN("Lucky Star", Icons.Filled.Stars, VegasGoldBright),
+    BOLT("Neon Volt", Icons.Filled.Bolt, NeonCyan),
+    CROWN("Jackpot Ace", Icons.Filled.EmojiEvents, EmeraldWin),
+    DIAMOND("Cyber Gem", Icons.Filled.Diamond, NeonMagenta),
+    ROCKET("Astro Spin", Icons.Filled.RocketLaunch, VegasGold),
+    GAMEPAD("Arcade Pro", Icons.Filled.SportsEsports, NeonCyan);
+
+    companion object {
+        fun fromId(id: String?): ArcadeAvatar =
+            entries.firstOrNull { it.name == id } ?: SEVEN
+    }
 }
 
 enum class SlotSymbol(
@@ -49,12 +88,16 @@ data class SpinEvaluation(
     val outcome: SpinOutcome,
     val payout: Int,
     val winningIndices: Set<Int>,
+    val isTripleSeven: Boolean,
     val message: String,
 )
 
 data class WinFlashEffect(
     val id: Long,
+    val payout: Int,
     val isJackpot: Boolean,
+    val isTripleSeven: Boolean,
+    val headline: String,
 )
 
 data class AchievementDefinition(
@@ -119,6 +162,7 @@ val ALL_ACHIEVEMENTS = listOf(
 
 data class PlayerProfile(
     val displayName: String = "Neon Player",
+    val avatarId: String = ArcadeAvatar.SEVEN.name,
     val tokens: Int = SlotConstants.STARTING_BALANCE,
     val totalSpins: Int = 0,
     val totalWins: Int = 0,
@@ -132,6 +176,9 @@ data class PlayerProfile(
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
 ) {
+    val avatar: ArcadeAvatar
+        get() = ArcadeAvatar.fromId(avatarId)
+
     val winRatePercent: Int
         get() = if (totalSpins == 0) 0 else ((totalWins * 100f) / totalSpins).toInt()
 }
@@ -142,6 +189,7 @@ data class SlotUiState(
     val isProfileLoading: Boolean = false,
     val profileError: String? = null,
     val balance: Int = SlotConstants.STARTING_BALANCE,
+    val selectedBet: Int = SlotConstants.DEFAULT_BET,
     val reels: List<SlotSymbol> = listOf(SlotSymbol.SEVEN, SlotSymbol.SEVEN, SlotSymbol.SEVEN),
     val lockedReels: List<Boolean> = listOf(true, true, true),
     val winningIndices: Set<Int> = emptySet(),
@@ -156,10 +204,13 @@ data class SlotUiState(
     val todayUtcDate: String = currentUtcDateString(),
 ) {
     val canSpin: Boolean
-        get() = !isSpinning && balance >= SlotConstants.SPIN_COST
+        get() = !isSpinning && balance >= selectedBet
 
     val isOutOfCoins: Boolean
-        get() = !isSpinning && balance < SlotConstants.SPIN_COST
+        get() = !isSpinning && balance < SlotConstants.MIN_BET
+
+    val needsLowerBet: Boolean
+        get() = !isSpinning && balance >= SlotConstants.MIN_BET && balance < selectedBet
 
     val canClaimDailyReward: Boolean
         get() = profile.lastClaimDate != todayUtcDate
@@ -182,43 +233,67 @@ fun currentUtcDateString(timeMillis: Long = System.currentTimeMillis()): String 
 }
 
 /**
- * Evaluates a 3-reel spin result according to the Neon Arcade paytable:
- * - 3 matching symbols: +100 tokens
- * - 2 matching symbols: +20 tokens
- * - Otherwise: 0 tokens
+ * Evaluates a 3-reel spin result according to tiered Neon Arcade symbol multipliers:
+ * - 3x Gold 777: 50x bet
+ * - 3x Bell: 15x bet
+ * - 3x Lemon: 12x bet
+ * - 3x Cherry: 10x bet
+ * - 2x Gold 777: 4x bet
+ * - 2x Other Symbols: 2x bet
  */
-fun evaluateSpin(reels: List<SlotSymbol>): SpinEvaluation {
+fun evaluateSpin(
+    reels: List<SlotSymbol>,
+    betAmount: Int = SlotConstants.DEFAULT_BET,
+): SpinEvaluation {
     require(reels.size == SlotConstants.REEL_COUNT) {
         "Expected ${SlotConstants.REEL_COUNT} reels, got ${reels.size}"
     }
+    require(betAmount > 0) { "Bet amount must be positive" }
 
     val (r0, r1, r2) = reels
     return when {
-        r0 == r1 && r1 == r2 -> SpinEvaluation(
-            outcome = SpinOutcome.THREE_MATCH,
-            payout = SlotConstants.THREE_MATCH_PAYOUT,
-            winningIndices = setOf(0, 1, 2),
-            message = "JACKPOT! Triple ${r0.displayName} wins +${SlotConstants.THREE_MATCH_PAYOUT} tokens!",
-        )
-        r0 == r1 -> twoMatchResult(r0, setOf(0, 1))
-        r1 == r2 -> twoMatchResult(r1, setOf(1, 2))
-        r0 == r2 -> twoMatchResult(r0, setOf(0, 2))
+        r0 == r1 && r1 == r2 -> {
+            val payout = betAmount * SlotConstants.threeMatchMultiplier(r0)
+            val isTripleSeven = r0 == SlotSymbol.SEVEN
+            SpinEvaluation(
+                outcome = SpinOutcome.THREE_MATCH,
+                payout = payout,
+                winningIndices = setOf(0, 1, 2),
+                isTripleSeven = isTripleSeven,
+                message = if (isTripleSeven) {
+                    "MEGA 777 JACKPOT! Triple Gold 777 wins +$payout tokens!"
+                } else {
+                    "JACKPOT! Triple ${r0.displayName} wins +$payout tokens!"
+                },
+            )
+        }
+        r0 == r1 -> twoMatchResult(r0, setOf(0, 1), betAmount)
+        r1 == r2 -> twoMatchResult(r1, setOf(1, 2), betAmount)
+        r0 == r2 -> twoMatchResult(r0, setOf(0, 2), betAmount)
         else -> SpinEvaluation(
             outcome = SpinOutcome.NO_MATCH,
             payout = 0,
             winningIndices = emptySet(),
+            isTripleSeven = false,
             message = "No match this time — spin again!",
         )
     }
 }
 
-private fun twoMatchResult(symbol: SlotSymbol, indices: Set<Int>): SpinEvaluation =
-    SpinEvaluation(
+private fun twoMatchResult(
+    symbol: SlotSymbol,
+    indices: Set<Int>,
+    betAmount: Int,
+): SpinEvaluation {
+    val payout = betAmount * SlotConstants.twoMatchMultiplier(symbol)
+    return SpinEvaluation(
         outcome = SpinOutcome.TWO_MATCH,
-        payout = SlotConstants.TWO_MATCH_PAYOUT,
+        payout = payout,
         winningIndices = indices,
-        message = "Nice! Double ${symbol.displayName} wins +${SlotConstants.TWO_MATCH_PAYOUT} tokens!",
+        isTripleSeven = false,
+        message = "Nice! Double ${symbol.displayName} wins +$payout tokens!",
     )
+}
 
 fun evaluateNewlyUnlockedAchievements(
     profile: PlayerProfile,

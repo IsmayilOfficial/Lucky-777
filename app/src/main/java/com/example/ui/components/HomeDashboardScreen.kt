@@ -137,21 +137,33 @@ fun HomeDashboardContent(
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "WELCOME, ${uiState.profile.displayName.uppercase()}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = NeonCyan,
-                        )
+                        val avatar = uiState.profile.avatar
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = avatar.icon,
+                                contentDescription = avatar.label,
+                                tint = avatar.accentColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "WELCOME, ${uiState.profile.displayName.uppercase()}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NeonCyan,
+                            )
+                        }
                         Text(
                             text = "NEON 777 ARCADE",
                             style = MaterialTheme.typography.displaySmall,
                             color = VegasGoldBright,
                         )
                         Text(
-                            text = "Spin glowing gold 777 reels, unlock achievements & collect daily token streaks.",
+                            text = "Spin up to 50x on Gold 777s, pick your stake & collect daily streaks.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = IvoryText.copy(alpha = 0.9f),
-                            modifier = Modifier.fillMaxWidth(0.74f),
+                            modifier = Modifier.fillMaxWidth(0.76f),
                         )
                     }
                 }

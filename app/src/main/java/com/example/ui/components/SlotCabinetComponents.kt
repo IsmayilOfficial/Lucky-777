@@ -225,6 +225,7 @@ private fun BulbStrip(phase: Float, count: Int) {
 @Composable
 fun BalanceHudCard(
     balance: Int,
+    selectedBet: Int = SlotConstants.DEFAULT_BET,
     modifier: Modifier = Modifier,
 ) {
     val animatedBalance by animateIntAsState(
@@ -287,10 +288,12 @@ fun BalanceHudCard(
                 border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
             ) {
                 Text(
-                    text = stringResource(R.string.spin_cost_badge),
+                    text = stringResource(R.string.spin_cost_badge_format, selectedBet),
                     style = MaterialTheme.typography.labelMedium,
                     color = IvoryText,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .testTag("spin_cost_badge"),
                 )
             }
         }
@@ -496,6 +499,7 @@ fun ResultBanner(
 @Composable
 fun ActionControls(
     uiState: SlotUiState,
+    onSelectBet: (Int) -> Unit,
     onSpinClick: () -> Unit,
     onResetCoinsClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -504,6 +508,38 @@ fun ActionControls(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        BetStakeSelector(
+            selectedBet = uiState.selectedBet,
+            balance = uiState.balance,
+            isSpinning = uiState.isSpinning,
+            onSelectBet = onSelectBet,
+        )
+
+        if (uiState.needsLowerBet) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("lower_bet_hint"),
+                shape = RoundedCornerShape(12.dp),
+                color = CoralContainer.copy(alpha = 0.8f),
+                border = BorderStroke(1.dp, SoftCoral.copy(alpha = 0.7f)),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.lower_bet_hint,
+                        uiState.selectedBet,
+                        SlotConstants.MIN_BET,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SoftCoral,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+
         Button(
             onClick = onSpinClick,
             enabled = uiState.canSpin,
@@ -540,7 +576,7 @@ fun ActionControls(
                 text = if (uiState.isSpinning) {
                     stringResource(R.string.spinning_button)
                 } else {
-                    "${stringResource(R.string.spin_button)}  •  -${SlotConstants.SPIN_COST} ${stringResource(R.string.coins_unit)}"
+                    "${stringResource(R.string.spin_button)}  •  -${uiState.selectedBet} ${stringResource(R.string.coins_unit)}"
                 },
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             )
@@ -576,7 +612,102 @@ fun ActionControls(
 }
 
 @Composable
+private fun BetStakeSelector(
+    selectedBet: Int,
+    balance: Int,
+    isSpinning: Boolean,
+    onSelectBet: (Int) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = DeepObsidian,
+        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.35f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.bet_stake_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NeonCyan,
+                )
+                Text(
+                    text = "MAX 777: +${selectedBet * SlotConstants.threeMatchMultiplier(SlotSymbol.SEVEN)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = VegasGoldBright,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SlotConstants.BET_OPTIONS.forEach { bet ->
+                    val isSelected = selectedBet == bet
+                    val isAffordable = balance >= bet
+                    Surface(
+                        onClick = { onSelectBet(bet) },
+                        enabled = !isSpinning,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("bet_chip_$bet"),
+                        shape = RoundedCornerShape(12.dp),
+                        color = when {
+                            isSelected -> NeonCyan.copy(alpha = 0.18f)
+                            else -> ElevatedCharcoal
+                        },
+                        border = BorderStroke(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = when {
+                                isSelected -> VegasGoldBright
+                                isAffordable -> NeonCyan.copy(alpha = 0.4f)
+                                else -> MutedLavender.copy(alpha = 0.25f)
+                            },
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                text = "$bet",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = when {
+                                    isSelected -> VegasGoldBright
+                                    isAffordable -> IvoryText
+                                    else -> MutedLavender.copy(alpha = 0.55f)
+                                },
+                            )
+                            Text(
+                                text = stringResource(R.string.coins_unit),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) NeonCyan else MutedLavender.copy(alpha = 0.75f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun PaytableCard(
+    selectedBet: Int = SlotConstants.DEFAULT_BET,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -591,7 +722,7 @@ fun PaytableCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -617,18 +748,38 @@ fun PaytableCard(
             HorizontalDivider(color = NeonCyan.copy(alpha = 0.22f))
 
             PaytableRow(
-                label = stringResource(R.string.paytable_three_match),
-                value = stringResource(R.string.paytable_three_payout),
-                valueColor = EmeraldWin,
-            )
-            PaytableRow(
-                label = stringResource(R.string.paytable_two_match),
-                value = stringResource(R.string.paytable_two_payout),
+                label = "3× Gold 777 (50×)",
+                value = "+${selectedBet * SlotConstants.threeMatchMultiplier(SlotSymbol.SEVEN)} TOKENS",
                 valueColor = VegasGoldBright,
             )
             PaytableRow(
+                label = "3× Neon Bell (15×)",
+                value = "+${selectedBet * SlotConstants.threeMatchMultiplier(SlotSymbol.BELL)} TOKENS",
+                valueColor = NeonCyan,
+            )
+            PaytableRow(
+                label = "3× Neon Lemon (12×)",
+                value = "+${selectedBet * SlotConstants.threeMatchMultiplier(SlotSymbol.LEMON)} TOKENS",
+                valueColor = EmeraldWin,
+            )
+            PaytableRow(
+                label = "3× Neon Cherry (10×)",
+                value = "+${selectedBet * SlotConstants.threeMatchMultiplier(SlotSymbol.CHERRY)} TOKENS",
+                valueColor = EmeraldWin,
+            )
+            PaytableRow(
+                label = "2× Gold 777 (4×)",
+                value = "+${selectedBet * SlotConstants.twoMatchMultiplier(SlotSymbol.SEVEN)} TOKENS",
+                valueColor = VegasGold,
+            )
+            PaytableRow(
+                label = "2× Bell / Lemon / Cherry (2×)",
+                value = "+${selectedBet * SlotConstants.twoMatchMultiplier(SlotSymbol.CHERRY)} TOKENS",
+                valueColor = VegasGold,
+            )
+            PaytableRow(
                 label = stringResource(R.string.paytable_spin_cost),
-                value = stringResource(R.string.paytable_spin_cost_value),
+                value = "$selectedBet ${stringResource(R.string.coins_unit)}",
                 valueColor = SoftCoral,
             )
 
