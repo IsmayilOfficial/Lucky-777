@@ -37,38 +37,44 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.model.ALL_ACHIEVEMENTS
 import com.example.model.AchievementDefinition
+import com.example.model.ArcadeTheme
 import com.example.model.SlotConstants
 import com.example.model.SlotUiState
 import com.example.model.achievementProgress
-import com.example.ui.theme.ArcadeBlack
-import com.example.ui.theme.DeepObsidian
-import com.example.ui.theme.ElevatedCharcoal
-import com.example.ui.theme.EmeraldContainer
-import com.example.ui.theme.EmeraldWin
 import com.example.ui.theme.IvoryText
-import com.example.ui.theme.MutedLavender
-import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.VegasGold
-import com.example.ui.theme.VegasGoldBright
+import com.example.ui.theme.LocalArcadePalette
 
 @Composable
 fun RewardsContent(
     uiState: SlotUiState,
     onClaimDailyClick: () -> Unit,
+    onSpinWheelClick: () -> Unit,
+    onSelectOrPurchaseTheme: (ArcadeTheme) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalArcadePalette.current
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Daily Bonus Prize Wheel
+        PrizeWheelCard(
+            canSpinWheel = uiState.canSpinDailyWheel,
+            isWheelSpinning = uiState.isWheelSpinning,
+            wheelSpinEvent = uiState.wheelSpinEvent,
+            lastWheelReward = uiState.lastWheelReward,
+            onSpinWheelClick = onSpinWheelClick,
+        )
+
         // 7-Day Daily Rewards Calendar
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("daily_rewards_card"),
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = DeepObsidian),
-            border = BorderStroke(1.5.dp, VegasGold.copy(alpha = 0.55f)),
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
+            border = BorderStroke(1.5.dp, palette.goldAccent.copy(alpha = 0.55f)),
         ) {
             Column(
                 modifier = Modifier
@@ -85,7 +91,7 @@ fun RewardsContent(
                         Icon(
                             imageVector = Icons.Filled.CardGiftcard,
                             contentDescription = null,
-                            tint = VegasGoldBright,
+                            tint = palette.goldBright,
                             modifier = Modifier.size(26.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -93,25 +99,25 @@ fun RewardsContent(
                             Text(
                                 text = "DAILY REWARDS",
                                 style = MaterialTheme.typography.headlineSmall,
-                                color = VegasGoldBright,
+                                color = palette.goldBright,
                             )
                             Text(
                                 text = "7-Day Free Arcade Token Streak",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MutedLavender,
+                                color = palette.mutedText,
                             )
                         }
                     }
 
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = ElevatedCharcoal,
-                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.55f)),
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(1.dp, palette.secondaryAccent.copy(alpha = 0.55f)),
                     ) {
                         Text(
                             text = "STREAK ${uiState.profile.dailyStreak}/7",
                             style = MaterialTheme.typography.labelMedium,
-                            color = NeonCyan,
+                            color = palette.secondaryAccent,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
@@ -159,10 +165,10 @@ fun RewardsContent(
                         .testTag("claim_daily_reward_button"),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldWin,
-                        contentColor = ArcadeBlack,
-                        disabledContainerColor = ElevatedCharcoal,
-                        disabledContentColor = MutedLavender,
+                        containerColor = palette.winAccent,
+                        contentColor = palette.backgroundBase,
+                        disabledContainerColor = palette.surfaceElevated,
+                        disabledContentColor = palette.mutedText,
                     ),
                 ) {
                     Text(
@@ -177,14 +183,22 @@ fun RewardsContent(
             }
         }
 
+        // Neon Theme Shop
+        ThemeShopCard(
+            profile = uiState.profile,
+            balance = uiState.balance,
+            controlsDisabled = uiState.isSpinning || uiState.isAutoSpinning || uiState.isWheelSpinning,
+            onSelectOrPurchaseTheme = onSelectOrPurchaseTheme,
+        )
+
         // Achievements List
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("achievements_card"),
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = DeepObsidian),
-            border = BorderStroke(1.5.dp, NeonCyan.copy(alpha = 0.45f)),
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
+            border = BorderStroke(1.5.dp, palette.secondaryAccent.copy(alpha = 0.45f)),
         ) {
             Column(
                 modifier = Modifier
@@ -201,20 +215,20 @@ fun RewardsContent(
                         Icon(
                             imageVector = Icons.Filled.EmojiEvents,
                             contentDescription = null,
-                            tint = VegasGoldBright,
+                            tint = palette.goldBright,
                             modifier = Modifier.size(26.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "ACHIEVEMENTS",
                             style = MaterialTheme.typography.headlineSmall,
-                            color = VegasGoldBright,
+                            color = palette.goldBright,
                         )
                     }
                     Text(
                         text = "${uiState.profile.unlockedAchievements.size}/${ALL_ACHIEVEMENTS.size}",
                         style = MaterialTheme.typography.labelLarge,
-                        color = NeonCyan,
+                        color = palette.secondaryAccent,
                     )
                 }
 
@@ -240,15 +254,16 @@ private fun DailyDayTile(
     isNextReady: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalArcadePalette.current
     val containerColor = when {
-        isNextReady -> EmeraldContainer
-        isClaimed -> ElevatedCharcoal
-        else -> ArcadeBlack.copy(alpha = 0.6f)
+        isNextReady -> palette.winContainer
+        isClaimed -> palette.surfaceElevated
+        else -> palette.backgroundBase.copy(alpha = 0.6f)
     }
     val borderColor = when {
-        isNextReady -> EmeraldWin
-        isClaimed -> VegasGold.copy(alpha = 0.7f)
-        else -> MutedLavender.copy(alpha = 0.25f)
+        isNextReady -> palette.winAccent
+        isClaimed -> palette.goldAccent.copy(alpha = 0.7f)
+        else -> palette.mutedText.copy(alpha = 0.25f)
     }
 
     Surface(
@@ -265,21 +280,21 @@ private fun DailyDayTile(
             Text(
                 text = "DAY $day",
                 style = MaterialTheme.typography.labelMedium,
-                color = if (isNextReady) EmeraldWin else MutedLavender,
+                color = if (isNextReady) palette.winAccent else palette.mutedText,
             )
             Text(
                 text = "+$reward",
                 style = MaterialTheme.typography.labelLarge,
-                color = if (isClaimed || isNextReady) VegasGoldBright else IvoryText,
+                color = if (isClaimed || isNextReady) palette.goldBright else IvoryText,
                 textAlign = TextAlign.Center,
             )
             Icon(
                 imageVector = if (isClaimed) Icons.Filled.CheckCircle else Icons.Filled.CardGiftcard,
                 contentDescription = if (isClaimed) "Day $day claimed" else "Day $day reward",
                 tint = when {
-                    isNextReady -> EmeraldWin
-                    isClaimed -> VegasGoldBright
-                    else -> MutedLavender.copy(alpha = 0.5f)
+                    isNextReady -> palette.winAccent
+                    isClaimed -> palette.goldBright
+                    else -> palette.mutedText.copy(alpha = 0.5f)
                 },
                 modifier = Modifier.size(18.dp),
             )
@@ -293,15 +308,16 @@ private fun AchievementRowItem(
     unlocked: Boolean,
     progress: Int,
 ) {
+    val palette = LocalArcadePalette.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("achievement_${achievement.id}"),
         shape = RoundedCornerShape(14.dp),
-        color = if (unlocked) EmeraldContainer.copy(alpha = 0.65f) else ElevatedCharcoal,
+        color = if (unlocked) palette.winContainer.copy(alpha = 0.65f) else palette.surfaceElevated,
         border = BorderStroke(
             width = 1.dp,
-            color = if (unlocked) EmeraldWin.copy(alpha = 0.75f) else MutedLavender.copy(alpha = 0.2f),
+            color = if (unlocked) palette.winAccent.copy(alpha = 0.75f) else palette.mutedText.copy(alpha = 0.2f),
         ),
     ) {
         Column(
@@ -322,7 +338,7 @@ private fun AchievementRowItem(
                     Icon(
                         imageVector = if (unlocked) Icons.Filled.CheckCircle else Icons.Filled.Lock,
                         contentDescription = null,
-                        tint = if (unlocked) EmeraldWin else MutedLavender,
+                        tint = if (unlocked) palette.winAccent else palette.mutedText,
                         modifier = Modifier.size(22.dp),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -330,28 +346,28 @@ private fun AchievementRowItem(
                         Text(
                             text = achievement.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (unlocked) VegasGoldBright else IvoryText,
+                            color = if (unlocked) palette.goldBright else IvoryText,
                         )
                         Text(
                             text = achievement.description,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MutedLavender,
+                            color = palette.mutedText,
                         )
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = ArcadeBlack.copy(alpha = 0.5f),
+                    color = palette.backgroundBase.copy(alpha = 0.5f),
                     border = BorderStroke(
                         1.dp,
-                        if (unlocked) EmeraldWin else VegasGold.copy(alpha = 0.5f),
+                        if (unlocked) palette.winAccent else palette.goldAccent.copy(alpha = 0.5f),
                     ),
                 ) {
                     Text(
                         text = if (unlocked) "UNLOCKED" else "+${achievement.bonusTokens}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (unlocked) EmeraldWin else VegasGoldBright,
+                        color = if (unlocked) palette.winAccent else palette.goldBright,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
@@ -366,8 +382,8 @@ private fun AchievementRowItem(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(999.dp)),
-                    color = NeonCyan,
-                    trackColor = ArcadeBlack,
+                    color = palette.secondaryAccent,
+                    trackColor = palette.backgroundBase,
                 )
             }
         }

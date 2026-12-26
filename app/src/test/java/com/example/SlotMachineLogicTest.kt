@@ -5,8 +5,11 @@ import com.example.audio.SlotHapticPlayer
 import com.example.data.PlayerProfileDataSource
 import com.example.model.ArcadeAvatar
 import com.example.model.ArcadeTab
+import com.example.model.ArcadeTheme
 import com.example.model.PlayerProfile
+import com.example.model.SlotConstants
 import com.example.model.SlotSymbol
+import com.example.model.SpinHistoryEntry
 import com.example.model.SpinOutcome
 import com.example.model.currentUtcDateString
 import com.example.model.evaluateSpin
@@ -79,13 +82,20 @@ private class FakeProfileRepository(
 ) : PlayerProfileDataSource {
 
     val profileFlow = MutableStateFlow<PlayerProfile?>(initialProfile)
+    val historyFlow = MutableStateFlow<List<SpinHistoryEntry>>(emptyList())
     var spinWrites = 0
+    var historyWrites = 0
     var dailyClaims = 0
+    var wheelClaims = 0
+    var themePurchases = 0
+    var themeSelections = 0
     var refills = 0
     var prefUpdates = 0
     var profileUpdates = 0
 
     override fun observeProfile(): Flow<PlayerProfile?> = profileFlow
+
+    override fun observeSpinHistory(limit: Int): Flow<List<SpinHistoryEntry>> = historyFlow
 
     override suspend fun ensureProfileExists() {
         if (profileFlow.value == null) {
@@ -116,6 +126,11 @@ private class FakeProfileRepository(
         )
     }
 
+    override suspend fun appendSpinHistory(entry: SpinHistoryEntry) {
+        historyWrites++
+        historyFlow.value = (listOf(entry) + historyFlow.value).take(SlotConstants.MAX_SPIN_HISTORY)
+    }
+
     override suspend fun claimDailyReward(
         tokens: Int,
         dailyStreak: Int,
@@ -129,6 +144,37 @@ private class FakeProfileRepository(
             lastClaimDate = lastClaimDate,
             unlockedAchievements = unlockedAchievements,
         )
+    }
+
+    override suspend fun claimDailyWheel(
+        tokens: Int,
+        lastWheelDate: String,
+        unlockedAchievements: List<String>,
+    ) {
+        wheelClaims++
+        profileFlow.value = profileFlow.value?.copy(
+            tokens = tokens,
+            lastWheelDate = lastWheelDate,
+            unlockedAchievements = unlockedAchievements,
+        )
+    }
+
+    override suspend fun purchaseTheme(
+        tokens: Int,
+        unlockedThemes: List<String>,
+        activeThemeId: String,
+    ) {
+        themePurchases++
+        profileFlow.value = profileFlow.value?.copy(
+            tokens = tokens,
+            unlockedThemes = unlockedThemes,
+            activeThemeId = activeThemeId,
+        )
+    }
+
+    override suspend fun selectActiveTheme(activeThemeId: String) {
+        themeSelections++
+        profileFlow.value = profileFlow.value?.copy(activeThemeId = activeThemeId)
     }
 
     override suspend fun refillTokens(tokens: Int) {
@@ -442,5 +488,91 @@ class SlotMachineLogicTest {
         assertEquals(1000, vm.uiState.value.balance)
         assertEquals(1, sound.refills)
         assertEquals(1, repo.refills)
+    }
+
+    @Test
+    fun `startAutoSpin executes requested spins logs history and stops when complete`() = runTest {
+        val repo = FakeProfileRepository(
+            PlayerProfile(displayName = "Auto Ace", tokens = 1000, totalSpins = 1, unlockedAchievements = listOf("first_spin"))
+        )
+        val sound = FakeSoundPlayer()
+        val haptics = FakeHapticPlayer()
+        val noMatch = listOf(0, 1, 2) + List(36) { 0 }
+        val scripted = ScriptedRandom(noMatch + noMatch + noMatch)
+        val vm = createViewModel(repo, sound, haptics, scripted)
+        advanceUntilIdle()
+
+        vm.startAutoSpin(3)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isAutoSpinning)
+        assertEquals(0, vm.uiState.value.autoSpinRemaining)
+        assertEquals(970, vm.uiState.value.balance)
+        assertEquals(3, repo.historyWrites)
+        assertEquals(3, vm.uiState.value.spinHistory.size)
+        assertEquals(970, vm.uiState.value.spinHistory.first().balanceAfter)
+    }
+
+    @Test
+    fun `spinDailyWheel awards prize once per UTC day and emits wheel event`() = runTest {
+        val repo = FakeProfileRepository(
+            PlayerProfile(displayName = "Wheel Fan", tokens = 1000)
+        )
+        val sound = FakeSoundPlayer()
+        val haptics = FakeHapticPlayer()
+        // Index 4 in WHEEL_SEGMENTS is 1000 tokens
+        val scripted = ScriptedRandom(listOf(4))
+        val vm = createViewModel(repo, sound, haptics, scripted)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.canSpinDailyWheel)
+        vm.spinDailyWheel()
+        assertNotNull(vm.uiState.value.wheelSpinEvent)
+        assertEquals(1000, vm.uiState.value.wheelSpinEvent?.rewardTokens)
+        advanceUntilIdle()
+
+        // 1000 + 1000 wheel + 200 tokens_2000 achievement bonus = 2200
+        assertEquals(2200, vm.uiState.value.balance)
+        assertEquals(1000, vm.uiState.value.lastWheelReward)
+        assertFalse(vm.uiState.value.canSpinDailyWheel)
+        assertEquals(1, repo.wheelClaims)
+
+        // Second spin same UTC day is ignored
+        vm.spinDailyWheel()
+        advanceUntilIdle()
+        assertEquals(1, repo.wheelClaims)
+    }
+
+    @Test
+    fun `selectOrPurchaseTheme unlocks affordable theme deducts tokens and allows free switching`() = runTest {
+        val repo = FakeProfileRepository(
+            PlayerProfile(displayName = "Theme Hunter", tokens = 2000)
+        )
+        val sound = FakeSoundPlayer()
+        val haptics = FakeHapticPlayer()
+        val vm = createViewModel(repo, sound, haptics)
+        advanceUntilIdle()
+
+        // Cannot afford Solar Gold (3000)
+        vm.selectOrPurchaseTheme(ArcadeTheme.SOLAR_GOLD)
+        advanceUntilIdle()
+        assertEquals(ArcadeTheme.MIDNIGHT_NEON, vm.uiState.value.profile.activeTheme)
+        assertNotNull(vm.uiState.value.profileError)
+        assertEquals(0, repo.themePurchases)
+
+        // Purchase Cyber Emerald (1500)
+        vm.selectOrPurchaseTheme(ArcadeTheme.CYBER_EMERALD)
+        advanceUntilIdle()
+        assertEquals(500, vm.uiState.value.balance)
+        assertEquals(ArcadeTheme.CYBER_EMERALD, vm.uiState.value.profile.activeTheme)
+        assertTrue(vm.uiState.value.profile.isThemeUnlocked(ArcadeTheme.CYBER_EMERALD))
+        assertEquals(1, repo.themePurchases)
+
+        // Switch back to Midnight Neon for free
+        vm.selectOrPurchaseTheme(ArcadeTheme.MIDNIGHT_NEON)
+        advanceUntilIdle()
+        assertEquals(500, vm.uiState.value.balance)
+        assertEquals(ArcadeTheme.MIDNIGHT_NEON, vm.uiState.value.profile.activeTheme)
+        assertEquals(1, repo.themeSelections)
     }
 }

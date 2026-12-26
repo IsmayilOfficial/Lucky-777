@@ -32,13 +32,13 @@ It launches straight into play—**100% offline and local to your device** via A
 
 ## Key Features
 
-- **Neon Arcade Visuals & Custom Artwork:** Pitch-black (`#05030A`) and midnight-purple (`#120824`) surfaces accented with electric cyan (`#00F0FF`), hot magenta (`#FF2E93`), and custom Canvas/vector **Gold 777**, Cherry, Lemon, and Bell symbols.
-- **Variable Spin Stakes & Tiered Paytable:** Choose between **10**, **25**, or **50** virtual tokens per spin, with live paytable scaling and a massive **50×** Mega Jackpot for triple **Gold 777** symbols.
+- **Neon Arcade Visuals & Unlockable Theme Shop:** Pitch-black and midnight-purple defaults with 4 unlockable neon palettes (**Midnight Neon**, **Cyber Emerald**, **Solar Gold**, and **Vapor Sunset**) purchased using virtual tokens inside the Rewards tab.
+- **Variable Spin Stakes, Auto-Spin & Tiered Paytable:** Choose between **10**, **25**, or **50** virtual tokens per spin, run hands-free **Auto-Spin** rounds (`5×`, `10×`, `25×`) with an instant **STOP** control, and chase a massive **50×** Mega Jackpot for triple **Gold 777** symbols.
 - **Smooth Reel Motion, Floating Payouts & Neon Confetti:** Staggered reel-lock cadence with vertical `AnimatedContent` transitions, glowing laser paylines, floating `+$payout` win popups, and neon confetti particle bursts on jackpots.
+- **Daily Bonus Prize Wheel & 7-Day Rewards Calendar:** Spin the free animated 8-wedge **Daily Prize Wheel** (up to `+1,000` virtual tokens) plus escalating UTC daily streak bonuses (`+150` through `+1,000` tokens) with unread badges.
 - **Procedural Audio & Tactile Haptics:** `SlotSoundEngine` synthesizes real-time PCM sound effects via `AudioTrack` (spin ticks, reel stops, wins, jackpots, reward claims, achievement chimes), while `SlotHapticEngine` triggers `VibrationEffect` patterns—both toggleable from the header bar.
-- **7-Day Daily Rewards Calendar:** Escalating UTC daily virtual token bonuses (`+150` through `+1,000` tokens) with streak tracking and an unread badge indicator.
 - **7 Unlockable Achievements:** Milestone tracking with progress bars, bonus token payouts, and animated unlock banners (*Neon Ignition*, *Double Voltage*, *Triple Crown*, *Golden 777*, *Arcade Regular*, *High Voltage*, and *Streak Starter*).
-- **Customizable Profile & Lifetime Stats:** Edit your arcade nickname and choose from 6 neon avatar badges right inside the **Stats** tab while tracking spins, wins, win rate, jackpots, triple Gold 777 hits, biggest payout, and cumulative tokens won.
+- **Customizable Profile, Trend Chart & Recent Spins Feed:** Edit your arcade nickname and choose from 6 neon avatar badges in **Stats**, view a live **Token Balance Trend Chart**, browse your **Recent Spins Feed**, and track lifetime arcade stats.
 - **Adaptive Responsive Layout:** Uses a bottom `NavigationBar` on phones and automatically switches to a side `NavigationRail` + two-column cabinet layout on tablets and foldables (`Home`, `Play`, `Rewards`, `Stats`).
 - **Privacy-First & Offline:** Zero network access (`INTERNET` permission removed; only `VIBRATE` is requested) and zero external credentials. All player state persists locally in SQLite via **Room**.
 
@@ -57,6 +57,7 @@ All spins use selectable virtual stakes of **10**, **25**, or **50 tokens**:
 | **2× Gold 777** | **4×** | **+40 / +100 / +200 tokens** |
 | **2× Bell / Lemon / Cherry** | **2×** | **+20 / +50 / +100 tokens** |
 | **Out of Tokens (`< 10`)** | Free | **+1,000 token refill** |
+| **Daily Bonus Prize Wheel** | Free (1/UTC day) | **+100 to +1,000 tokens** |
 | **7-Day Daily Streak** | Free (1/UTC day) | **+150 → +200 → +250 → +300 → +400 → +500 → +1,000 tokens** |
 
 ---
@@ -70,22 +71,25 @@ app/src/main/java/com/example/
 │   ├── SlotSoundEngine.kt                 # Real-time PCM AudioTrack synthesizer
 │   └── SlotHapticEngine.kt                # VibrationEffect tactile feedback engine
 ├── data/
-│   ├── ArcadeDatabase.kt                  # Room database (v2), entity, migration & DAO
+│   ├── ArcadeDatabase.kt                  # Room database (v3), entities, migrations & DAOs
 │   └── PlayerProfileRepository.kt         # Local persistence repository
 ├── model/
-│   └── SlotModels.kt                      # Symbols, paytable rules, achievements, UI state
+│   └── SlotModels.kt                      # Symbols, themes, paytable, wheel & UI state
 ├── ui/
-│   ├── SlotMachineScreen.kt               # Adaptive scaffold & tab navigation
+│   ├── SlotMachineScreen.kt               # Adaptive scaffold & dynamic theme provider
 │   ├── components/
 │   │   ├── HomeDashboardScreen.kt         # Hero dashboard, daily spotlight & snapshot
-│   │   ├── SlotCabinetComponents.kt       # Reels, controls, paytable & achievement banner
+│   │   ├── SlotCabinetComponents.kt       # Reels, stake/auto-spin controls & paytable
 │   │   ├── SlotSymbolArtwork.kt           # Custom Neon Cherry, Lemon, Bell & Gold 777
-│   │   ├── RewardsScreen.kt               # 7-day streak calendar & achievement list
+│   │   ├── PrizeWheelCard.kt              # Animated 8-wedge Daily Bonus Prize Wheel
+│   │   ├── ThemeShopCard.kt               # Unlockable Neon Cabinet Theme Shop
+│   │   ├── RewardsScreen.kt               # Wheel, streak calendar, shop & achievements
+│   │   ├── SpinHistoryComponents.kt       # Balance trend chart & recent spins feed
 │   │   ├── StatsScreen.kt                 # Local player profile & lifetime stats
-│   │   └── WinFlashOverlay.kt             # Tiered full-screen neon win flash
-│   └── theme/                             # Material 3 colors, typography & theme
+│   │   └── WinFlashOverlay.kt             # Confetti burst & floating payout popup
+│   └── theme/                             # Dynamic ArcadePalette & Material 3 theme
 └── viewmodel/
-    └── SlotMachineViewModel.kt            # Coroutine spin loop & state management
+    └── SlotMachineViewModel.kt            # Coroutine spin, auto-spin & wheel state
 ```
 
 ---

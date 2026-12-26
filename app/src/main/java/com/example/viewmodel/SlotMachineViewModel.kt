@@ -8,11 +8,14 @@ import com.example.data.PlayerProfileDataSource
 import com.example.model.AchievementDefinition
 import com.example.model.ArcadeAvatar
 import com.example.model.ArcadeTab
+import com.example.model.ArcadeTheme
 import com.example.model.PlayerProfile
 import com.example.model.SlotConstants
 import com.example.model.SlotSymbol
 import com.example.model.SlotUiState
+import com.example.model.SpinHistoryEntry
 import com.example.model.SpinOutcome
+import com.example.model.WheelSpinEvent
 import com.example.model.WinFlashEffect
 import com.example.model.currentUtcDateString
 import com.example.model.evaluateNewlyUnlockedAchievements
@@ -44,11 +47,15 @@ class SlotMachineViewModel(
     val uiState: StateFlow<SlotUiState> = _uiState.asStateFlow()
 
     private var spinJob: Job? = null
+    private var autoSpinJob: Job? = null
+    private var wheelJob: Job? = null
     private var achievementBannerJob: Job? = null
     private var nextWinFlashId = 0L
+    private var nextWheelEventId = 0L
 
     init {
         loadLocalProfile()
+        observeHistory()
     }
 
     private fun loadLocalProfile() {
@@ -59,7 +66,11 @@ class SlotMachineViewModel(
                     soundPlayer.isMuted = !localProfile.soundEnabled
                     hapticPlayer.isEnabled = localProfile.hapticsEnabled
                     _uiState.update { current ->
-                        val syncedBalance = if (current.isSpinning) current.balance else localProfile.tokens
+                        val syncedBalance = if (current.isSpinning || current.isWheelSpinning) {
+                            current.balance
+                        } else {
+                            localProfile.tokens
+                        }
                         current.copy(
                             profile = localProfile,
                             balance = syncedBalance,
@@ -71,6 +82,14 @@ class SlotMachineViewModel(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    private fun observeHistory() {
+        viewModelScope.launch {
+            repository.observeSpinHistory(25).collect { history ->
+                _uiState.update { it.copy(spinHistory = history) }
             }
         }
     }
@@ -89,7 +108,7 @@ class SlotMachineViewModel(
 
     fun selectBet(betAmount: Int) {
         val current = _uiState.value
-        if (current.isSpinning || betAmount !in SlotConstants.BET_OPTIONS || current.selectedBet == betAmount) {
+        if (current.isSpinning || current.isAutoSpinning || betAmount !in SlotConstants.BET_OPTIONS || current.selectedBet == betAmount) {
             return
         }
         soundPlayer.playUiTap()
@@ -100,14 +119,8 @@ class SlotMachineViewModel(
     fun spin() {
         val current = _uiState.value
         if (!current.canSpin) return
-
         val betAmount = current.selectedBet
         val balanceAfterBet = current.balance - betAmount
-        val finalReels = List(SlotConstants.REEL_COUNT) {
-            SlotSymbol.entries[random.nextInt(SlotSymbol.entries.size)]
-        }
-
-        hapticPlayer.playTap()
         _uiState.update {
             it.copy(
                 balance = balanceAfterBet,
@@ -121,60 +134,130 @@ class SlotMachineViewModel(
                 profileError = null,
             )
         }
-
+        hapticPlayer.playTap()
         spinJob?.cancel()
         spinJob = viewModelScope.launch {
-            val symbols = SlotSymbol.entries
-            val totalSteps = 18
-            val stepDelayMs = 65L
+            performSpinSequence(preDeductedBet = betAmount, preComputedBalanceAfterBet = balanceAfterBet)
+        }
+    }
 
-            for (step in 1..totalSteps) {
-                val lockReel0 = step >= 8
-                val lockReel1 = step >= 13
-                val lockReel2 = step >= totalSteps
+    fun startAutoSpin(count: Int) {
+        val current = _uiState.value
+        if (count <= 0 || current.isSpinning || current.isAutoSpinning || current.isWheelSpinning) return
+        if (current.balance < current.selectedBet) return
 
-                val currentReels = listOf(
-                    if (lockReel0) finalReels[0] else symbols[(step + random.nextInt(symbols.size)) % symbols.size],
-                    if (lockReel1) finalReels[1] else symbols[(step + 1 + random.nextInt(symbols.size)) % symbols.size],
-                    if (lockReel2) finalReels[2] else symbols[(step + 2 + random.nextInt(symbols.size)) % symbols.size],
+        soundPlayer.playUiTap()
+        hapticPlayer.playTap()
+        _uiState.update { it.copy(autoSpinRemaining = count) }
+
+        autoSpinJob?.cancel()
+        autoSpinJob = viewModelScope.launch {
+            while (_uiState.value.autoSpinRemaining > 0) {
+                val snapshot = _uiState.value
+                if (snapshot.balance < snapshot.selectedBet) {
+                    _uiState.update { it.copy(autoSpinRemaining = 0) }
+                    break
+                }
+                _uiState.update { it.copy(autoSpinRemaining = (it.autoSpinRemaining - 1).coerceAtLeast(0)) }
+                performSpinSequence()
+                val afterSpin = _uiState.value
+                if (afterSpin.autoSpinRemaining <= 0 || afterSpin.balance < afterSpin.selectedBet) {
+                    _uiState.update { it.copy(autoSpinRemaining = 0) }
+                    break
+                }
+                val pauseMs = if (afterSpin.lastPayout > 0) 850L else 420L
+                delay(pauseMs)
+            }
+        }
+    }
+
+    fun stopAutoSpin() {
+        if (!_uiState.value.isAutoSpinning) return
+        soundPlayer.playUiTap()
+        hapticPlayer.playTap()
+        _uiState.update { it.copy(autoSpinRemaining = 0) }
+    }
+
+    private suspend fun performSpinSequence(
+        preDeductedBet: Int? = null,
+        preComputedBalanceAfterBet: Int? = null,
+    ) {
+        val current = _uiState.value
+        val betAmount = preDeductedBet ?: current.selectedBet
+        val balanceAfterBet = preComputedBalanceAfterBet ?: run {
+            if (current.balance < betAmount) return
+            val nextBal = current.balance - betAmount
+            hapticPlayer.playTap()
+            _uiState.update {
+                it.copy(
+                    balance = nextBal,
+                    lockedReels = listOf(false, false, false),
+                    winningIndices = emptySet(),
+                    isSpinning = true,
+                    outcome = SpinOutcome.SPINNING,
+                    resultMessage = "Spinning for ${betAmount * SlotConstants.threeMatchMultiplier(SlotSymbol.SEVEN)} max tokens…",
+                    lastPayout = 0,
+                    winFlashEffect = null,
+                    profileError = null,
                 )
+            }
+            nextBal
+        }
 
-                val previousLocks = _uiState.value.lockedReels
-                val newLocks = listOf(lockReel0, lockReel1, lockReel2)
+        val finalReels = List(SlotConstants.REEL_COUNT) {
+            SlotSymbol.entries[random.nextInt(SlotSymbol.entries.size)]
+        }
 
-                _uiState.update {
-                    it.copy(
-                        reels = currentReels,
-                        lockedReels = newLocks,
-                    )
+        val symbols = SlotSymbol.entries
+        val totalSteps = 18
+        val stepDelayMs = 65L
+
+        for (step in 1..totalSteps) {
+            val lockReel0 = step >= 8
+            val lockReel1 = step >= 13
+            val lockReel2 = step >= totalSteps
+
+            val currentReels = listOf(
+                if (lockReel0) finalReels[0] else symbols[(step + random.nextInt(symbols.size)) % symbols.size],
+                if (lockReel1) finalReels[1] else symbols[(step + 1 + random.nextInt(symbols.size)) % symbols.size],
+                if (lockReel2) finalReels[2] else symbols[(step + 2 + random.nextInt(symbols.size)) % symbols.size],
+            )
+
+            val previousLocks = _uiState.value.lockedReels
+            val newLocks = listOf(lockReel0, lockReel1, lockReel2)
+
+            _uiState.update {
+                it.copy(
+                    reels = currentReels,
+                    lockedReels = newLocks,
+                )
+            }
+
+            when {
+                !previousLocks[0] && lockReel0 -> {
+                    soundPlayer.playReelStop(0)
+                    hapticPlayer.playReelLock(0)
                 }
-
-                when {
-                    !previousLocks[0] && lockReel0 -> {
-                        soundPlayer.playReelStop(0)
-                        hapticPlayer.playReelLock(0)
-                    }
-                    !previousLocks[1] && lockReel1 -> {
-                        soundPlayer.playReelStop(1)
-                        hapticPlayer.playReelLock(1)
-                    }
-                    !previousLocks[2] && lockReel2 -> {
-                        soundPlayer.playReelStop(2)
-                        hapticPlayer.playReelLock(2)
-                    }
-                    step % 2 == 0 -> {
-                        soundPlayer.playSpinTick()
-                        hapticPlayer.playSpinTick()
-                    }
+                !previousLocks[1] && lockReel1 -> {
+                    soundPlayer.playReelStop(1)
+                    hapticPlayer.playReelLock(1)
                 }
-
-                if (!lockReel2) {
-                    delay(stepDelayMs)
+                !previousLocks[2] && lockReel2 -> {
+                    soundPlayer.playReelStop(2)
+                    hapticPlayer.playReelLock(2)
+                }
+                step % 2 == 0 -> {
+                    soundPlayer.playSpinTick()
+                    hapticPlayer.playSpinTick()
                 }
             }
 
-            finishSpin(finalReels, balanceAfterBet, betAmount)
+            if (!lockReel2) {
+                delay(stepDelayMs)
+            }
         }
+
+        finishSpin(finalReels, balanceAfterBet, betAmount)
     }
 
     private suspend fun finishSpin(
@@ -257,6 +340,15 @@ class SlotMachineViewModel(
             else -> null
         }
 
+        val historyEntry = SpinHistoryEntry(
+            timestampMillis = clockMillis(),
+            reels = finalReels,
+            betAmount = betAmount,
+            payout = evaluation.payout,
+            outcome = finalOutcome,
+            balanceAfter = finalBalance,
+        )
+
         _uiState.update {
             it.copy(
                 profile = finalProfile,
@@ -270,6 +362,7 @@ class SlotMachineViewModel(
                 resultMessage = finalMessage,
                 lastPayout = evaluation.payout,
                 winFlashEffect = flashEffect,
+                spinHistory = (listOf(historyEntry) + it.spinHistory).take(25),
             )
         }
 
@@ -302,6 +395,7 @@ class SlotMachineViewModel(
             totalTokensWon = nextTotalWon,
             unlockedAchievements = updatedAchievementIds,
         )
+        repository.appendSpinHistory(historyEntry)
     }
 
     fun claimDailyReward() {
@@ -361,9 +455,163 @@ class SlotMachineViewModel(
         }
     }
 
+    fun spinDailyWheel() {
+        val current = _uiState.value
+        val today = currentUtcDateString(clockMillis())
+        if (!current.canSpinDailyWheel || current.profile.lastWheelDate == today) return
+
+        val segmentIndex = random.nextInt(SlotConstants.WHEEL_SEGMENTS.size)
+        val rewardTokens = SlotConstants.WHEEL_SEGMENTS[segmentIndex]
+        val event = WheelSpinEvent(
+            id = ++nextWheelEventId,
+            segmentIndex = segmentIndex,
+            rewardTokens = rewardTokens,
+        )
+
+        soundPlayer.playUiTap()
+        hapticPlayer.playTap()
+        _uiState.update {
+            it.copy(
+                isWheelSpinning = true,
+                wheelSpinEvent = event,
+                lastWheelReward = null,
+                winFlashEffect = null,
+            )
+        }
+
+        wheelJob?.cancel()
+        wheelJob = viewModelScope.launch {
+            // Play decelerating tick sound & haptics synchronized with the wheel animation
+            val tickDelays = listOf(120L, 120L, 140L, 150L, 170L, 190L, 220L, 260L, 300L, 360L, 420L)
+            tickDelays.forEach { d ->
+                soundPlayer.playSpinTick()
+                hapticPlayer.playSpinTick()
+                delay(d)
+            }
+
+            val latest = _uiState.value
+            val provisionalBalance = (latest.balance + rewardTokens).coerceIn(0, 10_000_000)
+            val provisionalProfile = latest.profile.copy(
+                tokens = provisionalBalance,
+                lastWheelDate = today,
+            )
+            val newlyUnlocked = evaluateNewlyUnlockedAchievements(
+                profile = provisionalProfile,
+                outcome = SpinOutcome.IDLE,
+                isTripleSeven = false,
+            )
+            val achievementBonus = newlyUnlocked.sumOf { it.bonusTokens }
+            val finalBalance = (provisionalBalance + achievementBonus).coerceIn(0, 10_000_000)
+            val updatedAchievements = (latest.profile.unlockedAchievements + newlyUnlocked.map { it.id })
+                .distinct()
+                .take(20)
+            val updatedProfile = provisionalProfile.copy(
+                tokens = finalBalance,
+                unlockedAchievements = updatedAchievements,
+            )
+
+            _uiState.update {
+                it.copy(
+                    profile = updatedProfile,
+                    balance = finalBalance,
+                    isWheelSpinning = false,
+                    lastWheelReward = rewardTokens,
+                    todayUtcDate = today,
+                    resultMessage = "Prize Wheel won +$rewardTokens free tokens!",
+                    winFlashEffect = WinFlashEffect(
+                        id = ++nextWinFlashId,
+                        payout = rewardTokens,
+                        isJackpot = rewardTokens >= 500,
+                        isTripleSeven = rewardTokens >= 777,
+                        headline = if (rewardTokens >= 777) "MEGA WHEEL!" else "WHEEL BONUS!",
+                    ),
+                )
+            }
+
+            soundPlayer.playRewardClaimed()
+            hapticPlayer.playJackpot()
+
+            if (newlyUnlocked.isNotEmpty()) {
+                showAchievementBanner(newlyUnlocked.first())
+            }
+
+            repository.claimDailyWheel(
+                tokens = finalBalance,
+                lastWheelDate = today,
+                unlockedAchievements = updatedAchievements,
+            )
+        }
+    }
+
+    fun selectOrPurchaseTheme(theme: ArcadeTheme) {
+        val current = _uiState.value
+        if (current.isSpinning || current.isWheelSpinning) return
+
+        val isUnlocked = current.profile.isThemeUnlocked(theme)
+        if (isUnlocked) {
+            if (current.profile.activeTheme == theme) return
+            soundPlayer.playUiTap()
+            hapticPlayer.playTap()
+            _uiState.update {
+                it.copy(
+                    profile = it.profile.copy(activeThemeId = theme.name),
+                    resultMessage = "Equipped ${theme.displayName} theme!",
+                )
+            }
+            viewModelScope.launch {
+                repository.selectActiveTheme(theme.name)
+            }
+            return
+        }
+
+        if (current.balance < theme.costTokens) {
+            soundPlayer.playOutOfCoins()
+            hapticPlayer.playOutOfTokens()
+            _uiState.update {
+                it.copy(
+                    profileError = "Need ${theme.costTokens - current.balance} more virtual tokens to unlock ${theme.displayName}.",
+                )
+            }
+            return
+        }
+
+        val updatedBalance = (current.balance - theme.costTokens).coerceAtLeast(0)
+        val updatedThemes = (current.profile.unlockedThemes + theme.name).distinct()
+        val updatedBet = if (updatedBalance in SlotConstants.MIN_BET until current.selectedBet) {
+            SlotConstants.BET_OPTIONS.lastOrNull { it <= updatedBalance } ?: SlotConstants.DEFAULT_BET
+        } else {
+            current.selectedBet
+        }
+
+        soundPlayer.playAchievementUnlocked()
+        hapticPlayer.playRewardClaimed()
+
+        _uiState.update {
+            it.copy(
+                balance = updatedBalance,
+                selectedBet = updatedBet,
+                profile = it.profile.copy(
+                    tokens = updatedBalance,
+                    unlockedThemes = updatedThemes,
+                    activeThemeId = theme.name,
+                ),
+                profileError = null,
+                resultMessage = "Unlocked & equipped ${theme.displayName}!",
+            )
+        }
+
+        viewModelScope.launch {
+            repository.purchaseTheme(
+                tokens = updatedBalance,
+                unlockedThemes = updatedThemes,
+                activeThemeId = theme.name,
+            )
+        }
+    }
+
     fun resetCoins() {
         val current = _uiState.value
-        if (current.isSpinning) return
+        if (current.isSpinning || current.isAutoSpinning) return
 
         val updatedProfile = current.profile.copy(tokens = SlotConstants.STARTING_BALANCE)
         _uiState.update {
@@ -475,6 +723,8 @@ class SlotMachineViewModel(
     override fun onCleared() {
         super.onCleared()
         spinJob?.cancel()
+        autoSpinJob?.cancel()
+        wheelJob?.cancel()
         achievementBannerJob?.cancel()
         soundPlayer.release()
     }

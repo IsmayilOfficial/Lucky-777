@@ -52,6 +52,7 @@ import com.example.ui.theme.ElevatedCharcoal
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldWin
 import com.example.ui.theme.IvoryText
+import com.example.ui.theme.LocalArcadePalette
 import com.example.ui.theme.MutedLavender
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonMagenta
@@ -67,6 +68,7 @@ fun HomeDashboardContent(
     onOpenStatsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalArcadePalette.current
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -75,10 +77,10 @@ fun HomeDashboardContent(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = DeepObsidian),
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
             border = BorderStroke(
                 width = 1.5.dp,
-                brush = Brush.linearGradient(listOf(NeonCyan, VegasGoldBright, NeonMagenta)),
+                brush = Brush.linearGradient(listOf(palette.secondaryAccent, palette.goldBright, palette.primaryAccent)),
             ),
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -185,10 +187,10 @@ fun HomeDashboardContent(
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonMagenta,
+                        containerColor = palette.primaryAccent,
                         contentColor = IvoryText,
                     ),
-                    border = BorderStroke(1.5.dp, VegasGoldBright),
+                    border = BorderStroke(1.5.dp, palette.goldBright),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Casino,
@@ -238,17 +240,21 @@ fun HomeDashboardContent(
                         Text(
                             text = if (uiState.canClaimDailyReward) {
                                 "DAY ${uiState.nextDailyRewardDay} BONUS READY"
+                            } else if (uiState.canSpinDailyWheel) {
+                                "DAILY PRIZE WHEEL READY"
                             } else {
                                 "DAILY STREAK: DAY ${uiState.profile.dailyStreak}/7"
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (uiState.canClaimDailyReward) EmeraldWin else NeonCyan,
+                            color = if (uiState.hasAnyDailyBonus) EmeraldWin else palette.secondaryAccent,
                         )
                         Text(
                             text = if (uiState.canClaimDailyReward) {
                                 "+${uiState.nextDailyRewardTokens} Free Tokens"
+                            } else if (uiState.canSpinDailyWheel) {
+                                "Spin free wheel for up to +1,000 tokens!"
                             } else {
-                                "Today's bonus claimed — come back tomorrow!"
+                                "Today's bonuses claimed — back tomorrow!"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = IvoryText,

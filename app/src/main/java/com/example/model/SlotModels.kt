@@ -22,10 +22,13 @@ import java.util.TimeZone
 object SlotConstants {
     const val STARTING_BALANCE = 1000
     val BET_OPTIONS = listOf(10, 25, 50)
+    val AUTO_SPIN_OPTIONS = listOf(5, 10, 25)
     const val DEFAULT_BET = 10
     val MIN_BET: Int get() = BET_OPTIONS.first()
     const val REEL_COUNT = 3
+    const val MAX_SPIN_HISTORY = 50
     val DAILY_REWARD_AMOUNTS = listOf(150, 200, 250, 300, 400, 500, 1000)
+    val WHEEL_SEGMENTS = listOf(100, 250, 500, 150, 1000, 200, 350, 777)
 
     fun threeMatchMultiplier(symbol: SlotSymbol): Int = when (symbol) {
         SlotSymbol.SEVEN -> 50
@@ -37,6 +40,38 @@ object SlotConstants {
     fun twoMatchMultiplier(symbol: SlotSymbol): Int = when (symbol) {
         SlotSymbol.SEVEN -> 4
         else -> 2
+    }
+}
+
+enum class ArcadeTheme(
+    val displayName: String,
+    val description: String,
+    val costTokens: Int,
+) {
+    MIDNIGHT_NEON(
+        displayName = "Midnight Neon",
+        description = "Classic purple, electric cyan & hot magenta",
+        costTokens = 0,
+    ),
+    CYBER_EMERALD(
+        displayName = "Cyber Emerald",
+        description = "Obsidian grid with laser emerald & aqua",
+        costTokens = 1500,
+    ),
+    SOLAR_GOLD(
+        displayName = "Solar Gold",
+        description = "Molten amber & high-voltage Vegas gold",
+        costTokens = 3000,
+    ),
+    VAPOR_SUNSET(
+        displayName = "Vapor Sunset",
+        description = "Deep indigo with sunset coral & neon aqua",
+        costTokens = 5000,
+    );
+
+    companion object {
+        fun fromId(id: String?): ArcadeTheme =
+            entries.firstOrNull { it.name == id } ?: MIDNIGHT_NEON
     }
 }
 
@@ -90,6 +125,24 @@ data class SpinEvaluation(
     val winningIndices: Set<Int>,
     val isTripleSeven: Boolean,
     val message: String,
+)
+
+data class SpinHistoryEntry(
+    val id: Long = 0L,
+    val timestampMillis: Long,
+    val reels: List<SlotSymbol>,
+    val betAmount: Int,
+    val payout: Int,
+    val outcome: SpinOutcome,
+    val balanceAfter: Int,
+) {
+    val netDelta: Int get() = payout - betAmount
+}
+
+data class WheelSpinEvent(
+    val id: Long,
+    val segmentIndex: Int,
+    val rewardTokens: Int,
 )
 
 data class WinFlashEffect(
@@ -172,12 +225,21 @@ data class PlayerProfile(
     val totalTokensWon: Int = 0,
     val dailyStreak: Int = 0,
     val lastClaimDate: String = "",
+    val lastWheelDate: String = "",
     val unlockedAchievements: List<String> = emptyList(),
+    val unlockedThemes: List<String> = listOf(ArcadeTheme.MIDNIGHT_NEON.name),
+    val activeThemeId: String = ArcadeTheme.MIDNIGHT_NEON.name,
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
 ) {
     val avatar: ArcadeAvatar
         get() = ArcadeAvatar.fromId(avatarId)
+
+    val activeTheme: ArcadeTheme
+        get() = ArcadeTheme.fromId(activeThemeId)
+
+    fun isThemeUnlocked(theme: ArcadeTheme): Boolean =
+        theme == ArcadeTheme.MIDNIGHT_NEON || theme.name in unlockedThemes
 
     val winRatePercent: Int
         get() = if (totalSpins == 0) 0 else ((totalWins * 100f) / totalSpins).toInt()
@@ -194,6 +256,10 @@ data class SlotUiState(
     val lockedReels: List<Boolean> = listOf(true, true, true),
     val winningIndices: Set<Int> = emptySet(),
     val isSpinning: Boolean = false,
+    val autoSpinRemaining: Int = 0,
+    val isWheelSpinning: Boolean = false,
+    val wheelSpinEvent: WheelSpinEvent? = null,
+    val lastWheelReward: Int? = null,
     val outcome: SpinOutcome = SpinOutcome.IDLE,
     val resultMessage: String = "Tap SPIN to play with free arcade tokens!",
     val lastPayout: Int = 0,
@@ -201,19 +267,29 @@ data class SlotUiState(
     val hapticsEnabled: Boolean = true,
     val winFlashEffect: WinFlashEffect? = null,
     val newlyUnlockedAchievement: AchievementDefinition? = null,
+    val spinHistory: List<SpinHistoryEntry> = emptyList(),
     val todayUtcDate: String = currentUtcDateString(),
 ) {
+    val isAutoSpinning: Boolean
+        get() = autoSpinRemaining > 0
+
     val canSpin: Boolean
-        get() = !isSpinning && balance >= selectedBet
+        get() = !isSpinning && !isAutoSpinning && !isWheelSpinning && balance >= selectedBet
 
     val isOutOfCoins: Boolean
-        get() = !isSpinning && balance < SlotConstants.MIN_BET
+        get() = !isSpinning && !isAutoSpinning && balance < SlotConstants.MIN_BET
 
     val needsLowerBet: Boolean
         get() = !isSpinning && balance >= SlotConstants.MIN_BET && balance < selectedBet
 
     val canClaimDailyReward: Boolean
         get() = profile.lastClaimDate != todayUtcDate
+
+    val canSpinDailyWheel: Boolean
+        get() = !isSpinning && !isAutoSpinning && !isWheelSpinning && profile.lastWheelDate != todayUtcDate
+
+    val hasAnyDailyBonus: Boolean
+        get() = canClaimDailyReward || profile.lastWheelDate != todayUtcDate
 
     val nextDailyRewardDay: Int
         get() {

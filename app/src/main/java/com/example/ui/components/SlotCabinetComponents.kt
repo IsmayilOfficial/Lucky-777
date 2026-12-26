@@ -37,11 +37,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -91,6 +93,8 @@ import com.example.ui.theme.VegasGold
 import com.example.ui.theme.VegasGoldBright
 import com.example.ui.theme.VegasGoldDeep
 
+import com.example.ui.theme.LocalArcadePalette
+
 @Composable
 fun MarqueeHeader(
     isMuted: Boolean,
@@ -100,6 +104,7 @@ fun MarqueeHeader(
     onToggleHaptics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalArcadePalette.current
     val infiniteTransition = rememberInfiniteTransition(label = "marquee_bulbs")
     val bulbPhase by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -114,11 +119,11 @@ fun MarqueeHeader(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = DeepObsidian,
+        color = palette.surface,
         border = BorderStroke(
             width = 2.dp,
             brush = Brush.horizontalGradient(
-                listOf(NeonCyan, VegasGoldBright, NeonMagenta, VegasGoldBright, NeonCyan)
+                listOf(palette.secondaryAccent, palette.goldBright, palette.primaryAccent, palette.goldBright, palette.secondaryAccent)
             ),
         ),
         shadowElevation = 10.dp,
@@ -199,6 +204,7 @@ fun MarqueeHeader(
 
 @Composable
 private fun BulbStrip(phase: Float, count: Int) {
+    val palette = LocalArcadePalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -207,10 +213,10 @@ private fun BulbStrip(phase: Float, count: Int) {
         repeat(count) { index ->
             val lit = if (index % 2 == 0) phase > 0.45f else phase <= 0.55f
             val color = when {
-                lit && index % 3 == 0 -> NeonCyan
-                lit && index % 3 == 1 -> VegasGoldBright
-                lit -> NeonMagenta
-                else -> ElevatedCharcoal
+                lit && index % 3 == 0 -> palette.secondaryAccent
+                lit && index % 3 == 1 -> palette.goldBright
+                lit -> palette.primaryAccent
+                else -> palette.surfaceElevated
             }
             Box(
                 modifier = Modifier
@@ -228,6 +234,7 @@ fun BalanceHudCard(
     selectedBet: Int = SlotConstants.DEFAULT_BET,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalArcadePalette.current
     val animatedBalance by animateIntAsState(
         targetValue = balance,
         animationSpec = tween(durationMillis = 360),
@@ -237,8 +244,8 @@ fun BalanceHudCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = ElevatedCharcoal,
-        border = BorderStroke(1.5.dp, VegasGold.copy(alpha = 0.6f)),
+        color = palette.surfaceElevated,
+        border = BorderStroke(1.5.dp, palette.goldAccent.copy(alpha = 0.6f)),
     ) {
         Row(
             modifier = Modifier
@@ -253,14 +260,14 @@ fun BalanceHudCard(
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(
-                            Brush.radialGradient(listOf(VegasGoldBright, VegasGoldDeep))
+                            Brush.radialGradient(listOf(palette.goldBright, VegasGoldDeep))
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.MonetizationOn,
                         contentDescription = null,
-                        tint = ArcadeBlack,
+                        tint = palette.backgroundBase,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -269,14 +276,14 @@ fun BalanceHudCard(
                     Text(
                         text = stringResource(R.string.balance_label),
                         style = MaterialTheme.typography.labelMedium,
-                        color = NeonCyan,
+                        color = palette.secondaryAccent,
                     )
                     Text(
                         text = "$animatedBalance ${stringResource(R.string.coins_unit)}",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = MaterialTheme.typography.labelLarge.fontFamily,
                         ),
-                        color = VegasGoldBright,
+                        color = palette.goldBright,
                         modifier = Modifier.testTag("balance_text"),
                     )
                 }
@@ -284,8 +291,8 @@ fun BalanceHudCard(
 
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = NeonMagentaDeep.copy(alpha = 0.7f),
-                border = BorderStroke(1.dp, NeonMagenta.copy(alpha = 0.8f)),
+                color = palette.primaryDeep.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, palette.primaryAccent.copy(alpha = 0.8f)),
             ) {
                 Text(
                     text = stringResource(R.string.spin_cost_badge_format, selectedBet),
@@ -308,12 +315,13 @@ fun SlotCabinet(
     outcome: SpinOutcome,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalArcadePalette.current
     val cabinetBorderColor by animateColorAsState(
         targetValue = when (outcome) {
-            SpinOutcome.THREE_MATCH -> EmeraldWin
-            SpinOutcome.TWO_MATCH -> VegasGoldBright
-            SpinOutcome.SPINNING -> NeonCyan
-            else -> NeonMagenta
+            SpinOutcome.THREE_MATCH -> palette.winAccent
+            SpinOutcome.TWO_MATCH -> palette.goldBright
+            SpinOutcome.SPINNING -> palette.secondaryAccent
+            else -> palette.primaryAccent
         },
         animationSpec = tween(250),
         label = "cabinet_border",
@@ -325,13 +333,13 @@ fun SlotCabinet(
             .clip(RoundedCornerShape(24.dp))
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF1F103E), DeepObsidian, Color(0xFF120726))
+                    listOf(palette.backgroundSpotlight, palette.surface, palette.backgroundMid)
                 )
             )
             .border(
                 width = 2.5.dp,
                 brush = Brush.linearGradient(
-                    listOf(NeonCyan, cabinetBorderColor, VegasGoldBright)
+                    listOf(palette.secondaryAccent, cabinetBorderColor, palette.goldBright)
                 ),
                 shape = RoundedCornerShape(24.dp),
             )
@@ -500,10 +508,13 @@ fun ResultBanner(
 fun ActionControls(
     uiState: SlotUiState,
     onSelectBet: (Int) -> Unit,
+    onStartAutoSpin: (Int) -> Unit,
+    onStopAutoSpin: () -> Unit,
     onSpinClick: () -> Unit,
     onResetCoinsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalArcadePalette.current
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -511,8 +522,15 @@ fun ActionControls(
         BetStakeSelector(
             selectedBet = uiState.selectedBet,
             balance = uiState.balance,
-            isSpinning = uiState.isSpinning,
+            isSpinning = uiState.isSpinning || uiState.isAutoSpinning,
             onSelectBet = onSelectBet,
+        )
+
+        AutoSpinControls(
+            autoSpinRemaining = uiState.autoSpinRemaining,
+            canStartAutoSpin = uiState.canSpin,
+            onStartAutoSpin = onStartAutoSpin,
+            onStopAutoSpin = onStopAutoSpin,
         )
 
         if (uiState.needsLowerBet) {
@@ -551,14 +569,14 @@ fun ActionControls(
             shape = RoundedCornerShape(18.dp),
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = NeonMagenta,
+                containerColor = palette.primaryAccent,
                 contentColor = IvoryText,
-                disabledContainerColor = ElevatedCharcoal,
-                disabledContentColor = MutedLavender.copy(alpha = 0.6f),
+                disabledContainerColor = palette.surfaceElevated,
+                disabledContentColor = palette.mutedText.copy(alpha = 0.6f),
             ),
             border = BorderStroke(
                 width = 2.dp,
-                color = if (uiState.canSpin) VegasGoldBright else MutedLavender.copy(alpha = 0.25f),
+                color = if (uiState.canSpin) palette.goldBright else palette.mutedText.copy(alpha = 0.25f),
             ),
             elevation = ButtonDefaults.buttonElevation(
                 defaultElevation = 8.dp,
@@ -573,7 +591,7 @@ fun ActionControls(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = if (uiState.isSpinning) {
+                text = if (uiState.isSpinning || uiState.isAutoSpinning) {
                     stringResource(R.string.spinning_button)
                 } else {
                     "${stringResource(R.string.spin_button)}  •  -${uiState.selectedBet} ${stringResource(R.string.coins_unit)}"
@@ -592,8 +610,8 @@ fun ActionControls(
                     .testTag("reset_coins_button"),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = VegasGold,
-                    contentColor = ArcadeBlack,
+                    containerColor = palette.goldAccent,
+                    contentColor = palette.backgroundBase,
                 ),
             ) {
                 Icon(
@@ -606,6 +624,129 @@ fun ActionControls(
                     text = stringResource(R.string.reset_coins_button),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoSpinControls(
+    autoSpinRemaining: Int,
+    canStartAutoSpin: Boolean,
+    onStartAutoSpin: (Int) -> Unit,
+    onStopAutoSpin: () -> Unit,
+) {
+    val palette = LocalArcadePalette.current
+    val isRunning = autoSpinRemaining > 0
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("auto_spin_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = palette.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isRunning) palette.goldBright else palette.primaryAccent.copy(alpha = 0.35f),
+        ),
+    ) {
+        if (isRunning) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Autorenew,
+                        contentDescription = null,
+                        tint = palette.goldBright,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "AUTO-SPIN ACTIVE • $autoSpinRemaining LEFT",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.goldBright,
+                        modifier = Modifier.testTag("auto_spin_remaining_text"),
+                    )
+                }
+
+                Button(
+                    onClick = onStopAutoSpin,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("stop_auto_spin_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SoftCoral,
+                        contentColor = ArcadeBlack,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Stop,
+                        contentDescription = "Stop auto-spin",
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("STOP", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Autorenew,
+                        contentDescription = null,
+                        tint = palette.secondaryAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "AUTO",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.secondaryAccent,
+                    )
+                }
+
+                SlotConstants.AUTO_SPIN_OPTIONS.forEach { count ->
+                    Surface(
+                        onClick = { onStartAutoSpin(count) },
+                        enabled = canStartAutoSpin,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .testTag("auto_spin_chip_$count"),
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (canStartAutoSpin) palette.primaryAccent.copy(alpha = 0.5f) else palette.mutedText.copy(alpha = 0.2f),
+                        ),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "${count}×",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = if (canStartAutoSpin) IvoryText else palette.mutedText.copy(alpha = 0.45f),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

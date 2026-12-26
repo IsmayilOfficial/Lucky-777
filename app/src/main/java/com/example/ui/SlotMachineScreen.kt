@@ -73,19 +73,11 @@ import com.example.ui.components.RewardsContent
 import com.example.ui.components.SlotCabinet
 import com.example.ui.components.StatsContent
 import com.example.ui.components.WinFlashOverlay
-import com.example.ui.theme.ArcadeBlack
 import com.example.ui.theme.CoralContainer
-import com.example.ui.theme.DeepObsidian
-import com.example.ui.theme.ElevatedCharcoal
-import com.example.ui.theme.EmeraldWin
 import com.example.ui.theme.IvoryText
-import com.example.ui.theme.MidnightPurple
-import com.example.ui.theme.MutedLavender
-import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.NeonMagenta
-import com.example.ui.theme.PlumSpotlight
+import com.example.ui.theme.LocalArcadePalette
+import com.example.ui.theme.LuckySlotsTheme
 import com.example.ui.theme.SoftCoral
-import com.example.ui.theme.VegasGoldBright
 import com.example.viewmodel.SlotMachineViewModel
 
 @Composable
@@ -114,172 +106,184 @@ fun SlotMachineScreen() {
         viewModel.selectTab(ArcadeTab.HOME)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(PlumSpotlight, MidnightPurple, ArcadeBlack),
-                    radius = 1400f,
-                )
-            ),
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val isWideScreen = maxWidth >= 640.dp
+    LuckySlotsTheme(theme = uiState.profile.activeTheme) {
+        val palette = LocalArcadePalette.current
 
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = Color.Transparent,
-                bottomBar = {
-                    if (!isWideScreen) {
-                        ArcadeBottomNavBar(
-                            selectedTab = uiState.selectedTab,
-                            hasClaimableReward = uiState.canClaimDailyReward,
-                            onSelectTab = viewModel::selectTab,
-                        )
-                    }
-                },
-            ) { innerPadding ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    if (isWideScreen) {
-                        ArcadeNavRail(
-                            selectedTab = uiState.selectedTab,
-                            hasClaimableReward = uiState.canClaimDailyReward,
-                            onSelectTab = viewModel::selectTab,
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .windowInsetsPadding(WindowInsets.safeDrawing),
-                        )
-                    }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            palette.backgroundSpotlight,
+                            palette.backgroundMid,
+                            palette.backgroundBase,
+                        ),
+                        radius = 1400f,
+                    )
+                ),
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val isWideScreen = maxWidth >= 640.dp
 
-                    Box(
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = Color.Transparent,
+                    bottomBar = {
+                        if (!isWideScreen) {
+                            ArcadeBottomNavBar(
+                                selectedTab = uiState.selectedTab,
+                                hasClaimableReward = uiState.hasAnyDailyBonus,
+                                onSelectTab = viewModel::selectTab,
+                            )
+                        }
+                    },
+                ) { innerPadding ->
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.TopCenter,
+                            .fillMaxSize()
+                            .padding(innerPadding),
                     ) {
-                        Column(
+                        if (isWideScreen) {
+                            ArcadeNavRail(
+                                selectedTab = uiState.selectedTab,
+                                hasClaimableReward = uiState.hasAnyDailyBonus,
+                                onSelectTab = viewModel::selectTab,
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                            )
+                        }
+
+                        Box(
                             modifier = Modifier
-                                .widthIn(max = if (isWideScreen) 920.dp else 540.dp)
-                                .fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
-                            if (!uiState.profileError.isNullOrBlank()) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = CoralContainer,
-                                    border = BorderStroke(1.dp, SoftCoral),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                modifier = Modifier
+                                    .widthIn(max = if (isWideScreen) 920.dp else 540.dp)
+                                    .fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                if (!uiState.profileError.isNullOrBlank()) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = CoralContainer,
+                                        border = BorderStroke(1.dp, SoftCoral),
                                     ) {
-                                        Text(
-                                            text = uiState.profileError ?: "",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = SoftCoral,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(onClick = viewModel::clearError) {
-                                            Text("OK", color = IvoryText)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = uiState.profileError ?: "",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = SoftCoral,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            TextButton(onClick = viewModel::clearError) {
+                                                Text("OK", color = IvoryText)
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            when (uiState.selectedTab) {
-                                ArcadeTab.HOME -> {
-                                    MarqueeHeader(
-                                        isMuted = uiState.isMuted,
-                                        hapticsEnabled = uiState.hapticsEnabled,
-                                        isSpinning = uiState.isSpinning,
-                                        onToggleMute = viewModel::toggleMute,
-                                        onToggleHaptics = viewModel::toggleHaptics,
-                                    )
-                                    BalanceHudCard(
-                                        balance = uiState.balance,
-                                        selectedBet = uiState.selectedBet,
-                                    )
-                                    HomeDashboardContent(
-                                        uiState = uiState,
-                                        onPlayClick = { viewModel.selectTab(ArcadeTab.PLAY) },
-                                        onClaimDailyClick = viewModel::claimDailyReward,
-                                        onOpenRewardsClick = { viewModel.selectTab(ArcadeTab.REWARDS) },
-                                        onOpenStatsClick = { viewModel.selectTab(ArcadeTab.STATS) },
-                                    )
-                                }
+                                when (uiState.selectedTab) {
+                                    ArcadeTab.HOME -> {
+                                        MarqueeHeader(
+                                            isMuted = uiState.isMuted,
+                                            hapticsEnabled = uiState.hapticsEnabled,
+                                            isSpinning = uiState.isSpinning,
+                                            onToggleMute = viewModel::toggleMute,
+                                            onToggleHaptics = viewModel::toggleHaptics,
+                                        )
+                                        BalanceHudCard(
+                                            balance = uiState.balance,
+                                            selectedBet = uiState.selectedBet,
+                                        )
+                                        HomeDashboardContent(
+                                            uiState = uiState,
+                                            onPlayClick = { viewModel.selectTab(ArcadeTab.PLAY) },
+                                            onClaimDailyClick = viewModel::claimDailyReward,
+                                            onOpenRewardsClick = { viewModel.selectTab(ArcadeTab.REWARDS) },
+                                            onOpenStatsClick = { viewModel.selectTab(ArcadeTab.STATS) },
+                                        )
+                                    }
 
-                                ArcadeTab.PLAY -> {
-                                    PlayCabinetSection(
-                                        uiState = uiState,
-                                        isWideScreen = isWideScreen,
-                                        onToggleMute = viewModel::toggleMute,
-                                        onToggleHaptics = viewModel::toggleHaptics,
-                                        onSelectBet = viewModel::selectBet,
-                                        onSpinClick = viewModel::spin,
-                                        onResetCoinsClick = viewModel::resetCoins,
-                                    )
-                                }
+                                    ArcadeTab.PLAY -> {
+                                        PlayCabinetSection(
+                                            uiState = uiState,
+                                            isWideScreen = isWideScreen,
+                                            onToggleMute = viewModel::toggleMute,
+                                            onToggleHaptics = viewModel::toggleHaptics,
+                                            onSelectBet = viewModel::selectBet,
+                                            onStartAutoSpin = viewModel::startAutoSpin,
+                                            onStopAutoSpin = viewModel::stopAutoSpin,
+                                            onSpinClick = viewModel::spin,
+                                            onResetCoinsClick = viewModel::resetCoins,
+                                        )
+                                    }
 
-                                ArcadeTab.REWARDS -> {
-                                    MarqueeHeader(
-                                        isMuted = uiState.isMuted,
-                                        hapticsEnabled = uiState.hapticsEnabled,
-                                        isSpinning = uiState.isSpinning,
-                                        onToggleMute = viewModel::toggleMute,
-                                        onToggleHaptics = viewModel::toggleHaptics,
-                                    )
-                                    BalanceHudCard(
-                                        balance = uiState.balance,
-                                        selectedBet = uiState.selectedBet,
-                                    )
-                                    RewardsContent(
-                                        uiState = uiState,
-                                        onClaimDailyClick = viewModel::claimDailyReward,
-                                    )
-                                }
+                                    ArcadeTab.REWARDS -> {
+                                        MarqueeHeader(
+                                            isMuted = uiState.isMuted,
+                                            hapticsEnabled = uiState.hapticsEnabled,
+                                            isSpinning = uiState.isSpinning,
+                                            onToggleMute = viewModel::toggleMute,
+                                            onToggleHaptics = viewModel::toggleHaptics,
+                                        )
+                                        BalanceHudCard(
+                                            balance = uiState.balance,
+                                            selectedBet = uiState.selectedBet,
+                                        )
+                                        RewardsContent(
+                                            uiState = uiState,
+                                            onClaimDailyClick = viewModel::claimDailyReward,
+                                            onSpinWheelClick = viewModel::spinDailyWheel,
+                                            onSelectOrPurchaseTheme = viewModel::selectOrPurchaseTheme,
+                                        )
+                                    }
 
-                                ArcadeTab.STATS -> {
-                                    MarqueeHeader(
-                                        isMuted = uiState.isMuted,
-                                        hapticsEnabled = uiState.hapticsEnabled,
-                                        isSpinning = uiState.isSpinning,
-                                        onToggleMute = viewModel::toggleMute,
-                                        onToggleHaptics = viewModel::toggleHaptics,
-                                    )
-                                    StatsContent(
-                                        uiState = uiState,
-                                        onUpdateProfile = viewModel::updateProfileIdentity,
-                                    )
+                                    ArcadeTab.STATS -> {
+                                        MarqueeHeader(
+                                            isMuted = uiState.isMuted,
+                                            hapticsEnabled = uiState.hapticsEnabled,
+                                            isSpinning = uiState.isSpinning,
+                                            onToggleMute = viewModel::toggleMute,
+                                            onToggleHaptics = viewModel::toggleHaptics,
+                                        )
+                                        StatsContent(
+                                            uiState = uiState,
+                                            onUpdateProfile = viewModel::updateProfileIdentity,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+
+            // Achievement toast anchored safely below status bar
+            AchievementUnlockedBanner(
+                achievement = uiState.newlyUnlockedAchievement,
+                onDismiss = viewModel::dismissAchievementBanner,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+            )
+
+            // Full-bleed tiered Neon Arcade screen-flash, confetti & floating payout overlay
+            WinFlashOverlay(winFlashEffect = uiState.winFlashEffect)
         }
-
-        // Achievement toast anchored safely below status bar
-        AchievementUnlockedBanner(
-            achievement = uiState.newlyUnlockedAchievement,
-            onDismiss = viewModel::dismissAchievementBanner,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-        )
-
-        // Full-bleed tiered Neon Arcade screen-flash overlay on wins
-        WinFlashOverlay(winFlashEffect = uiState.winFlashEffect)
     }
 }
 
@@ -290,6 +294,8 @@ private fun PlayCabinetSection(
     onToggleMute: () -> Unit,
     onToggleHaptics: () -> Unit,
     onSelectBet: (Int) -> Unit,
+    onStartAutoSpin: (Int) -> Unit,
+    onStopAutoSpin: () -> Unit,
     onSpinClick: () -> Unit,
     onResetCoinsClick: () -> Unit,
 ) {
@@ -333,6 +339,8 @@ private fun PlayCabinetSection(
                 ActionControls(
                     uiState = uiState,
                     onSelectBet = onSelectBet,
+                    onStartAutoSpin = onStartAutoSpin,
+                    onStopAutoSpin = onStopAutoSpin,
                     onSpinClick = onSpinClick,
                     onResetCoinsClick = onResetCoinsClick,
                 )
@@ -369,6 +377,8 @@ private fun PlayCabinetSection(
             ActionControls(
                 uiState = uiState,
                 onSelectBet = onSelectBet,
+                onStartAutoSpin = onStartAutoSpin,
+                onStopAutoSpin = onStopAutoSpin,
                 onSpinClick = onSpinClick,
                 onResetCoinsClick = onResetCoinsClick,
             )
@@ -383,8 +393,9 @@ private fun ArcadeBottomNavBar(
     hasClaimableReward: Boolean,
     onSelectTab: (ArcadeTab) -> Unit,
 ) {
+    val palette = LocalArcadePalette.current
     NavigationBar(
-        containerColor = DeepObsidian,
+        containerColor = palette.surface,
         contentColor = IvoryText,
     ) {
         ArcadeTab.entries.forEach { tab ->
@@ -403,11 +414,11 @@ private fun ArcadeBottomNavBar(
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = VegasGoldBright,
-                    selectedTextColor = VegasGoldBright,
-                    indicatorColor = ElevatedCharcoal,
-                    unselectedIconColor = MutedLavender,
-                    unselectedTextColor = MutedLavender,
+                    selectedIconColor = palette.goldBright,
+                    selectedTextColor = palette.goldBright,
+                    indicatorColor = palette.surfaceElevated,
+                    unselectedIconColor = palette.mutedText,
+                    unselectedTextColor = palette.mutedText,
                 ),
             )
         }
@@ -421,9 +432,10 @@ private fun ArcadeNavRail(
     onSelectTab: (ArcadeTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalArcadePalette.current
     NavigationRail(
         modifier = modifier,
-        containerColor = DeepObsidian,
+        containerColor = palette.surface,
         contentColor = IvoryText,
     ) {
         ArcadeTab.entries.forEach { tab ->
@@ -442,11 +454,11 @@ private fun ArcadeNavRail(
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = VegasGoldBright,
-                    selectedTextColor = VegasGoldBright,
-                    indicatorColor = ElevatedCharcoal,
-                    unselectedIconColor = MutedLavender,
-                    unselectedTextColor = MutedLavender,
+                    selectedIconColor = palette.goldBright,
+                    selectedTextColor = palette.goldBright,
+                    indicatorColor = palette.surfaceElevated,
+                    unselectedIconColor = palette.mutedText,
+                    unselectedTextColor = palette.mutedText,
                 ),
             )
         }
@@ -459,6 +471,7 @@ private fun TabIcon(
     selected: Boolean,
     showBadge: Boolean,
 ) {
+    val palette = LocalArcadePalette.current
     val icon = when (tab) {
         ArcadeTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
         ArcadeTab.PLAY -> if (selected) Icons.Filled.Casino else Icons.Outlined.Casino
@@ -468,7 +481,7 @@ private fun TabIcon(
     if (showBadge) {
         BadgedBox(
             badge = {
-                Badge(containerColor = EmeraldWin, contentColor = ArcadeBlack)
+                Badge(containerColor = palette.winAccent, contentColor = palette.backgroundBase)
             }
         ) {
             Icon(imageVector = icon, contentDescription = tabLabel(tab))

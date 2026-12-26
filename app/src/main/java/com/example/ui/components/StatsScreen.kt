@@ -262,12 +262,19 @@ fun StatsContent(
             }
         }
 
+        // Token Balance Trend Chart
+        BalanceTrendChartCard(history = uiState.spinHistory)
+
+        // Recent Spins Feed
+        RecentSpinsFeedCard(history = uiState.spinHistory)
+
         // Entertainment & Fair-Play Notice
+        val palette = com.example.ui.theme.LocalArcadePalette.current
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = ElevatedCharcoal),
-            border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.35f)),
+            colors = CardDefaults.cardColors(containerColor = palette.surfaceElevated),
+            border = BorderStroke(1.dp, palette.secondaryAccent.copy(alpha = 0.35f)),
         ) {
             Row(
                 modifier = Modifier
@@ -278,14 +285,14 @@ fun StatsContent(
                 Icon(
                     imageVector = Icons.Filled.Shield,
                     contentDescription = null,
-                    tint = NeonCyan,
+                    tint = palette.secondaryAccent,
                     modifier = Modifier.size(22.dp),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = "Lucky 777 Arcade uses free virtual tokens only. There is no real-money betting, no in-app purchases, and no cash prizes.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MutedLavender,
+                    color = palette.mutedText,
                 )
             }
         }
